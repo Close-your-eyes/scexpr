@@ -255,6 +255,9 @@ SO_prep01 <- function(data_dirs,
 
     # doublet score calculation with not yet merged data
     if (scDblFinder) {
+      message("scDblFinder general best practise: remove cells with very low RNA first (i.e. nCount_RNA > 400), then run scDblFinder::scDblFinder or scexpr::run_scdblfinder.")
+      message("you may increase the 'min_UMI' argument of SO_prep01 for this purpose which defaults to 200.")
+      message("when running scDblFinder::scDblFinder or scexpr::run_scdblfinder after SO_prep01 again, the clustering of meta.data which included dbl_score is not correct anymore.")
       tryCatch(expr = {
         x <- add_dbl_score_to_metadata(SO = x,
                                        nhvf = nhvf,
@@ -294,6 +297,9 @@ SO_prep01 <- function(data_dirs,
                   batch_corr = batch_corr,
                   RunHarmony_args = list(group.by.vars = "orig.ident"),
                   FindClusters_args = list(resolution = resolution),
+                  RunUMAP_args = list(metric = "cosine",
+                                      umap.method = "umap-learn",
+                                      dims = 1:npcs),
                   normalization = "LogNormalize",
                   interactive_varfeat_selection = F,
                   interactive_pc_selection = F)
@@ -885,6 +891,9 @@ run_soupx <- function(ffbms,
                          batch_corr = batch_corr,
                          RunHarmony_args = list(group.by.vars = "orig.ident"),
                          FindClusters_args = list(resolution = resolution),
+                         RunUMAP_args = list(metric = "cosine",
+                                             umap.method = "umap-learn",
+                                             dims = 1:npcs),
                          normalization = "LogNormalize",
                          interactive_varfeat_selection = F,
                          interactive_pc_selection = F)
@@ -922,6 +931,9 @@ run_soupx <- function(ffbms,
                      batch_corr = batch_corr,
                      RunHarmony_args = list(group.by.vars = "orig.ident"),
                      FindClusters_args = list(resolution = resolution),
+                     RunUMAP_args = list(metric = "cosine",
+                                         umap.method = "umap-learn",
+                                         dims = 1:npcs),
                      normalization = "LogNormalize",
                      interactive_varfeat_selection = F,
                      interactive_pc_selection = F)

@@ -559,7 +559,6 @@ feature_plot_data <- function(data,
   }
 
 
-
   # repel labels from label_feature and contour_expr_freq
 
   # if (plot_traj) {

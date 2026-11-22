@@ -11,7 +11,7 @@
 #' @param modules list of named gene sets / modules / pathways
 #' @param AddModuleScore_UCell_args arguments to UCell::AddModuleScore_UCell
 #' @param skip_module_score do not calc module scores for speed
-#' @param gsea_score wich score to plot?
+#' @param gsea_score which score to plot?
 #'
 #' @returns list
 #' @export

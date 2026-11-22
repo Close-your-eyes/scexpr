@@ -225,6 +225,8 @@ get_data <- function(SO,
     }
 
 
+    message("reduction: ", reduction)
+
     # redundant to meta_features
     if (!is.null(meta_col)) {
       data <- cbind(data, x@meta.data[,meta_col,drop=F])

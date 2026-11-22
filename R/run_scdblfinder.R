@@ -37,6 +37,7 @@
 #'   indicators to scDblFinder as \code{knownDoublets}, with
 #'   \code{knownUse = "positive"}. Only used when
 #'   \code{add_doublets = TRUE}. Defaults to \code{FALSE}.
+#' @param ... arguments to scDblFinder
 #'
 #' @details
 #' Both metadata columns must exist, even when artificial doublets are not
@@ -108,32 +109,44 @@ run_scdblfinder <- function(obj,
                             min_cells_per_group = 20,
                             dims = ncol(obj@reductions$pca@cell.embeddings),
                             add_doublets = F,
-                            add_doublets_tell = F) {
+                            add_doublets_tell = F,
+                            ...) {
 
   scexpr:::.ensure_packages(c("scDblFinder", "brathering"))
 
-
-  if (any(!c(samples_col, clusters_col) %in% names(obj@meta.data))) {
-    stop("samples_col or clusters_col not found.")
+  samples_col2 <- NULL
+  clusters_col2 <- NULL
+  if (!is.null(samples_col) && !samples_col %in% names(obj@meta.data)) {
+    stop("samples_col not found in obj@meta.data.")
+  } else if (!is.null(samples_col)) {
+    samples_col2 <- obj@meta.data[[samples_col]]
   }
-  samples <- obj@meta.data[[samples_col]]
-  clusters <- obj@meta.data[[clusters_col]]
+
+  if (!is.null(clusters_col) && !clusters_col %in% names(obj@meta.data)) {
+    stop("clusters_col not found in obj@meta.data.")
+  } else if (!is.null(clusters_col)) {
+    clusters_col2 <- obj@meta.data[[clusters_col]]
+  }
 
   if (is.null(features)) {
     features <- scexpr::get_var_features(obj)
   }
 
   knownDoublets <- NULL
-  if (add_doublets) {
+  if (add_doublets && !is.null(samples_col) && !is.null(clusters_col)) {
     obj <- add_doublets(obj = obj,
-                        samples = samples,
-                        clusters = clusters,
+                        samples = samples_col2,
+                        clusters = clusters_col2,
                         prep_new_obj = T)
     knownDoublets <- obj@meta.data$dbl_type == "doublet_simul"
     if (!add_doublets_tell) {
       knownDoublets <- NULL
     }
+  } else if (add_doublets) {
+    message("add_doublets skipped as samples_col and/or clusters_col is NULL.")
   }
+
+
   if (!length(features)) {
     message("no hvf found. try to rescue.")
     Seurat::DefaultAssay(obj) <- "RNA"
@@ -159,21 +172,26 @@ run_scdblfinder <- function(obj,
   nn <- obj@meta.data |>
     dplyr::summarise(n = dplyr::n(), .by = c(clusters_col, samples_col)) |>
     dplyr::filter(n < min_cells_per_group)
-  cells_keep <- obj@meta.data |>
-    dplyr::filter(!(!!rlang::sym(samples_col) %in% nn[[samples_col]]))
 
-  obj2 <- subset2(obj, cells = rownames(cells_keep))
+  cells_keep <- rownames(obj@meta.data)
+  if (!is.null(samples_col)) {
+    cells_keep <- rownames(dplyr::filter(obj@meta.data, !(!!rlang::sym(samples_col) %in% nn[[samples_col]])))
+  }
+
+  obj2 <- subset2(obj, cells = cells_keep)
   obj2 <- subset2(obj2, cells = highumi)
+
 
   scf <- scDblFinder::scDblFinder(sce = get_layer(obj = obj2,
                                                   assay = assay,
                                                   layer = "counts"),
-                                  samples = obj2@meta.data[[samples_col]],
-                                  clusters = obj2@meta.data[[clusters_col]],
+                                  samples = samples_col2,
+                                  clusters = clusters_col2,
                                   nfeatures = features,
                                   dims = dims,
                                   knownDoublets = knownDoublets,
-                                  knownUse = "positive")
+                                  knownUse = "positive",
+                                  ...)
 
   scfdf <- as.data.frame(scf@colData)
   scfdf <- scfdf[,-1]

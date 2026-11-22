@@ -14,7 +14,8 @@ run_scdblfinder(
   min_cells_per_group = 20,
   dims = ncol(obj@reductions$pca@cell.embeddings),
   add_doublets = F,
-  add_doublets_tell = F
+  add_doublets_tell = F,
+  ...
 )
 }
 \arguments{
@@ -60,6 +61,8 @@ with \code{SO_prep02()}. Defaults to \code{FALSE}.}
 indicators to scDblFinder as \code{knownDoublets}, with
 \code{knownUse = "positive"}. Only used when
 \code{add_doublets = TRUE}. Defaults to \code{FALSE}.}
+
+\item{...}{arguments to scDblFinder}
 }
 \value{
 A Seurat object with scDblFinder metadata added for cells used

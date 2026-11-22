@@ -36,10 +36,12 @@ SO_prep02(
   SCtransform_args = list(vst.flavor = "v2", method = "glmGamPoi", conserve.memory = T,
     residual_type = "pearson"),
   RunPCA_args = list(weight.by.var = T),
-  RunUMAP_args = list(metric = "cosine", umap.method = "umap-learn", dims =
-    purrr::map(seq(RunPCA_args[["npcs"]], 3, -1), ~seq_len(.x))),
+  RunUMAP_args = list(metric = "cosine", umap.method = "umap-learn", compatibility_layout
+    = FALSE, optimizer = "adam", n_jobs = 1L, dims =
+    purrr::map(seq(RunPCA_args[["npcs"]], max(RunPCA_args[["npcs"]] - 8, 3), -2),
+    ~seq_len(.x))),
   RunTSNE_args = list(theta = 0.01),
-  FindNeighbors_args = list(),
+  FindNeighbors_args = list(k.param = 20, annoy.metric = "euclidean"),
   FindClusters_args = list(resolution = seq(0.1, 0.4, 0.1)),
   RunHarmony_args = list(group.by.vars = "orig.ident"),
   FindIntegrationAnchors_args = list(reduction = "rpca"),

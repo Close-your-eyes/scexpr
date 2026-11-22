@@ -4,7 +4,7 @@
 \alias{plot_clustrees}
 \title{Plot clustering trees from a Seurat object}
 \usage{
-plot_clustrees(obj)
+plot_clustrees(obj, misc_slot = "clusterings")
 }
 \arguments{
 \item{obj}{A Seurat object whose \code{misc$clusterings} entry is a character

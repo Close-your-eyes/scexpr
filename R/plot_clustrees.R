@@ -24,7 +24,7 @@
 #' clustrees[["RNA_snn_res."]]
 #' }
 #' @export
-plot_clustrees <- function(obj) {
+plot_clustrees <- function(obj, misc_slot = "clusterings") {
 
   scexpr:::.ensure_package("clustree")
 
@@ -36,10 +36,10 @@ plot_clustrees <- function(obj) {
     stop("`obj` must have `misc` and `meta.data` slots.", call. = FALSE)
   }
 
-  clusterings <- obj@misc[["clusterings"]]
+  clusterings <- obj@misc[[misc_slot]]
   if (!is.character(clusterings) || length(clusterings) == 0L ||
       anyNA(clusterings) || any(!nzchar(trimws(clusterings)))) {
-    stop("`obj@misc$clusterings` must contain nonblank column names.",
+    stop("`obj@misc$`", misc_slot, " must contain nonblank column names.",
          call. = FALSE)
   }
 

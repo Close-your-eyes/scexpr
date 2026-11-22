@@ -18,13 +18,19 @@ downsample_seurat(
 \arguments{
 \item{obj}{A Seurat object.}
 
-\item{downsample}{Either:
-\itemize{
-\item a proportion in (0, 1], or
-\item the number of cells to retain (> 1).
-}}
+\item{downsample}{A positive numeric scalar or named numeric vector. Values
+in (0, 1] specify the proportion of cells to retain; values > 1 must be
+whole numbers and specify the number of cells to retain, capped at the
+number available. Proportions are rounded down to whole cells. An unnamed
+scalar applies to all cells, or separately to each group if \code{group} is set.
+A named vector requires \code{group}; its names identify group levels and may
+cover any subset of levels. Unlisted levels retain all their cells. Names
+must be nonempty and unique. Names absent from \code{group} are ignored with a
+message. Counts and proportions can be mixed in a named vector.}
 
-\item{group}{Optional metadata column used for stratified sampling.}
+\item{group}{Optional single metadata column name used for stratified
+sampling. Required for named \code{downsample} values. Names are matched to
+factor levels, or to the values of a non-factor column.}
 
 \item{nhvf}{downsample to n variable features (RNA assay), var features
 are calculated before any downsampling or cell removal.}
@@ -52,5 +58,13 @@ so02 <- downsample_seurat(so2, downsample = 300,
                           recreate_RNA_assay = T,
                           nhvf = 200, features = "CD3E",
                           cells_in = cells2(subset2(so2, !pca14_rna900_snn_res_0.1 \%in\% c("06", "07"))))
+
+# Retain half of the T cells and up to 100 B cells; keep other groups intact.
+so02 <- downsample_seurat(so2, downsample = c("T cell" = 0.5, "B cell" = 100),
+                          group = "cell_type")
+
+# Downsample just one group.
+so02 <- downsample_seurat(so2, downsample = c("T cell" = 0.5),
+                          group = "cell_type")
 }
 }
