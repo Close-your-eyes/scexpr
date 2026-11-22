@@ -6,7 +6,14 @@
 comparison for each group (e.g. cluster or cell type). For a given group
 \eqn{k}, the score is calculated as}
 \usage{
-gsea_s2n_groupwise(obj, group, eps = 0.000001, get_layer_args = list())
+gsea_s2n_groupwise(
+  obj,
+  group,
+  eps = 1e-06,
+  get_layer_args = list(),
+  sd_floor = 0.2,
+  min_cells = 3L
+)
 }
 \arguments{
 \item{obj}{A Seurat object or a gene-by-cell expression matrix (dense or
@@ -26,6 +33,13 @@ division by zero.}
 \item{get_layer_args}{Named list of additional arguments passed to
 \code{scexpr::get_layer()} when extracting the expression matrix from a Seurat
 object.}
+
+\item{sd_floor}{Non-negative relative SD floor. For each group, replace its
+gene-wise SD by max(SD, sd_floor * abs(mean)); when the mean is zero, use
+sd_floor as the minimum SD. Defaults to 0.2; use 0 for the previous statistic.}
+
+\item{min_cells}{Minimum number of cells in each group and its complement.
+Defaults to 3.}
 }
 \value{
 A numeric matrix with one row per gene and one column per group.
@@ -34,18 +48,22 @@ comparison.
 }
 \description{
 \deqn{
-S2N(g, k) = \frac{\mu_k - \mu_{rest}}{\sigma_k + \sigma_{rest} + \epsilon}
+S2N(g, k) = \frac{\mu_k - \mu_{rest}}{\tilde{\sigma}_k + \tilde{\sigma}_{rest} + \epsilon}
 }
 }
 \details{
 where \eqn{\mu} and \eqn{\sigma} denote the mean and standard deviation of
 gene expression within the target group and all remaining cells,
-respectively. Positive scores indicate genes enriched in the target group,
+respectively, and each SD is floored as described below. Positive scores
+indicate genes enriched in the target group,
 whereas negative scores indicate higher expression outside the group.
 
 Standard deviations are computed independently within each group and its
 complement using a row-wise second-moment estimator that supports both dense
-and sparse matrices efficiently.
+and sparse matrices efficiently. The relative SD floor prevents tiny
+variances from producing extreme ranks. Missing group labels, fewer than two
+observed groups, and groups or complements smaller than min_cells are errors.
+Unused factor levels are dropped.
 }
 \examples{
 \dontrun{

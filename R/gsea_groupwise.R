@@ -9,6 +9,10 @@
 #' @param fgseaMultilevel_args arguments to fgsea::fgseaMultilevel; named list of
 #' pathways is mandatory
 #' @param get_layer_args arguments to scexpr::get_layer
+#' @param s2n_sd_floor Relative SD floor passed as sd_floor to
+#' scexpr::gsea_s2n_groupwise. Defaults to 0.2; use 0 for the previous statistic.
+#' @param min_cluster_cells Minimum number of cells per cluster and complement
+#' passed as min_cells to scexpr::gsea_s2n_groupwise. Defaults to 3.
 #'
 #' @returns list
 #' @export
@@ -17,7 +21,9 @@
 gsea_groupwise <- function(obj,
                            group,
                            fgseaMultilevel_args = list(pathways = list(), nproc = 0),
-                           get_layer_args = list()) {
+                           get_layer_args = list(),
+                           s2n_sd_floor = 0.2,
+                           min_cluster_cells = 3L) {
 
   scexpr:::.ensure_package("fgsea")
   if (!"pathways" %in% names(fgseaMultilevel_args)) {
@@ -30,7 +36,9 @@ gsea_groupwise <- function(obj,
   s2ntab <- gsea_s2n_groupwise(
     obj = obj,
     group = group,
-    get_layer_args = get_layer_args
+    get_layer_args = get_layer_args,
+    sd_floor = s2n_sd_floor,
+    min_cells = min_cluster_cells
   )
 
   if (length(group) > 1) {

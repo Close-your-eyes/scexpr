@@ -8,7 +8,9 @@ gsea_groupwise(
   obj,
   group,
   fgseaMultilevel_args = list(pathways = list(), nproc = 0),
-  get_layer_args = list()
+  get_layer_args = list(),
+  s2n_sd_floor = 0.2,
+  min_cluster_cells = 3L
 )
 }
 \arguments{
@@ -20,6 +22,12 @@ gsea_groupwise(
 pathways is mandatory}
 
 \item{get_layer_args}{arguments to scexpr::get_layer}
+
+\item{s2n_sd_floor}{Relative SD floor passed as sd_floor to
+scexpr::gsea_s2n_groupwise. Defaults to 0.2; use 0 for the previous statistic.}
+
+\item{min_cluster_cells}{Minimum number of cells per cluster and complement
+passed as min_cells to scexpr::gsea_s2n_groupwise. Defaults to 3.}
 }
 \value{
 list

@@ -11,7 +11,12 @@ labeltransfer_module_gsea(
   modules,
   AddModuleScore_UCell_args = list(ncores = 8, name = ""),
   skip_module_score = T,
-  gsea_score = c("NES", "ES")
+  gsea_score = c("NES", "ES"),
+  min_nes = 0,
+  min_module_genes = 15L,
+  min_module_coverage = 0.5,
+  s2n_sd_floor = 0.2,
+  min_cluster_cells = 3L
 )
 }
 \arguments{
@@ -21,14 +26,37 @@ labeltransfer_module_gsea(
 
 \item{modules}{list of named gene sets / modules / pathways}
 
-\item{AddModuleScore_UCell_args}{arguments to UCell::AddModuleScore_UCell}
+\item{AddModuleScore_UCell_args}{arguments to UCell::AddModuleScore_UCell;
+assay and slot are fixed to RNA/data to match GSEA.}
 
 \item{skip_module_score}{do not calc module scores for speed}
 
-\item{gsea_score}{wich score to plot?}
+\item{gsea_score}{which score to plot?}
+
+\item{min_nes}{Minimum NES required for the selected GSEA winner (inclusive).
+Defaults to 0. Winners with non-finite NES or NES below this threshold receive
+an NA pathway label in score_avg_best and conv, including module_vs_gsea.
+The threshold applies even when gsea_score is ES; raw scores are retained.}
+
+\item{min_module_genes}{Minimum number of unique signature genes present in
+RNA/data. Defaults to 15; signatures below this size are excluded from both
+methods. Presence means a matching feature identifier, not detected expression.}
+
+\item{min_module_coverage}{Minimum fraction of unique input signature genes
+present in RNA/data (inclusive). Defaults to 0.5.}
+
+\item{s2n_sd_floor}{Non-negative relative SD floor used for GSEA gene ranks.
+Each SD is at least this fraction of the absolute group mean; for a zero mean
+it is at least this value. Defaults to 0.2; use 0 for the previous statistic.}
+
+\item{min_cluster_cells}{Minimum number of cells in each cluster and its
+complement for S2N calculation. Defaults to 3.}
 }
 \value{
-list
+list, including a module_coverage data frame with one row per input
+signature: module, n_genes (unique input genes), n_present, coverage, and
+eligible. Both methods use only matched genes from eligible signatures.
+Excluded signatures produce a warning; an error is raised if none qualify.
 }
 \description{
 In comparison to labeltransfer_singler a test object and modules (gene sets)
