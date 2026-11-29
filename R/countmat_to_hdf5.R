@@ -54,7 +54,7 @@ countmat_to_hdf5 <- function(mat,
       dir_to_create <- ifelse(is.null(sub_dir),
                               file.path(out_dir, i),
                               file.path(out_dir, i, sub_dir))
-      dir.create(dir_to_create, showWarnings = T, recursive = T)
+      dir.create(dir_to_create, showWarnings = F, recursive = T)
 
       for (j in types) {
         path <- ifelse(j == "HDF5", file.path(dir_to_create, "filtered_feature_bc_matrix.h5"), dir_to_create)
@@ -81,7 +81,7 @@ countmat_to_hdf5 <- function(mat,
                               ifelse(is.null(sub_dir),
                                      file.path(out_dir, names(mat)[i]),
                                      file.path(out_dir, names(mat)[i], sub_dir)))
-      dir.create(dir_to_create, showWarnings = T, recursive = T)
+      dir.create(dir_to_create, showWarnings = F, recursive = T)
 
       for (j in types) {
         path <- ifelse(j == "HDF5", file.path(dir_to_create, "filtered_feature_bc_matrix.h5"), dir_to_create)

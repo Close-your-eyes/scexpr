@@ -204,12 +204,32 @@ join_meta_data <- function(obj,
     }
   }
 
+
+
   # Subsetting df ensures the original coalesce_join() only operates on
   # the selected metadata columns.
   df_selected <- dplyr::select(
     df,
     dplyr::all_of(unique(c(join_cols_right, cols)))
   )
+
+  miss_x <- dplyr::anti_join(original_meta, df_selected, by = join_by)[,join_by,drop = F] |>
+    dplyr::distinct() |>
+    tibble::remove_rownames()
+  miss_y <- dplyr::anti_join(df_selected, original_meta, by = join_by)[,join_by,drop = F] |>
+    dplyr::distinct() |>
+    tibble::remove_rownames()
+
+  if (verbose) {
+    if (nrow(miss_x) > 0) {
+      message("missing from df:")
+      print(miss_x)
+    }
+    if (nrow(miss_y) > 0) {
+      message("missing from obj@meta.data:")
+      print(miss_y)
+    }
+  }
 
   meta <- brathering::coalesce_join(
     x = original_meta,
@@ -225,14 +245,16 @@ join_meta_data <- function(obj,
     )
   }
 
-  for (column in cols) {
-    if (column %in% names(meta) && anyNA(meta[[column]])) {
-      message(
-        sum(is.na(meta[[column]])),
-        " rows with NA after join in ",
-        column,
-        " column."
-      )
+  if (verbose) {
+    for (column in cols) {
+      if (column %in% names(meta) && anyNA(meta[[column]])) {
+        message(
+          sum(is.na(meta[[column]])),
+          " rows with NA after join in ",
+          column,
+          " column."
+        )
+      }
     }
   }
 

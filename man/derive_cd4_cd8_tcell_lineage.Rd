@@ -6,7 +6,7 @@
 \usage{
 derive_cd4_cd8_tcell_lineage(
   obj,
-  group,
+  group = NULL,
   min_expression = 0,
   cd4cd8_ratio = 3,
   colname = "Tlin",
@@ -21,7 +21,7 @@ grouping variable specified by \code{group}.}
 \item{group}{A single character string naming a column in
 \code{obj@meta.data}. Expression is averaged within this grouping variable.
 This will typically identify clonotypes, clones, or another collection of
-cells expected to share T-cell lineage.}
+cells expected to share T-cell lineage. Use NULL to run without grouping.}
 
 \item{min_expression}{Non-negative numeric scalar giving the minimum average
 expression required for the initial lineage assignment. Groups for which

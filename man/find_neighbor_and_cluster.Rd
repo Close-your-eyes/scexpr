@@ -7,7 +7,7 @@
 find_neighbor_and_cluster(
   obj,
   red = "pca",
-  npcs = 10,
+  npcs = list(seq_len(10)),
   FindNeighbors_args = list(),
   FindClusters_args = list(resolution = seq(0.1, 0.4, 0.1)),
   verbose = TRUE,

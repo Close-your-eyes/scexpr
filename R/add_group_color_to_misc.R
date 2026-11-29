@@ -21,7 +21,8 @@
 #'
 #' @examples
 #' \dontrun{
-#' so <- add_group_color_to_misc(so, "celltype")
+#' so <- readRDS(system.file("extdata", "SO_5k_pbmc_v3_RNA_none_1_800_12_small.rds", package = "scexpr"))
+#' so <- scexpr::add_group_color_to_misc(so, "orig.ident")
 #' }
 add_group_color_to_misc <- function(obj,
                                     meta_col = "orig.ident",
@@ -48,3 +49,4 @@ add_group_color_to_misc <- function(obj,
 
   return(obj)
 }
+

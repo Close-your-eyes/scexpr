@@ -2,7 +2,7 @@
 % Please edit documentation in R/find_all_marker.R
 \name{find_all_marker}
 \alias{find_all_marker}
-\title{Calculate markers with presto}
+\title{Find markers for each group using presto}
 \usage{
 find_all_marker(
   obj,
@@ -10,43 +10,107 @@ find_all_marker(
   assay = "RNA",
   layer = "data",
   calc_avglog2fc = T,
-  eps = 0.000001,
+  eps = 0.01,
   features = NULL,
   na_rm = F,
-  mc.cores = 1
+  filter_positive_marker = F,
+  filter_topn = Inf,
+  padj_lim = 0.00001,
+  mc.cores = 4
 )
 }
 \arguments{
-\item{obj}{seurat object}
+\item{obj}{A Seurat object or a list of Seurat objects. When multiple
+objects are supplied, their cells are pooled for marker testing.}
 
-\item{meta_col}{column name in meta.data}
+\item{meta_col}{Character. Metadata column containing group labels.
+Supply one column name shared across objects, or one name per object.
+If \code{NULL}, use the active identities of each object.}
 
-\item{assay}{assay in obj}
+\item{assay}{Character. Name of the assay to use.}
 
-\item{layer}{which layer to pull expression matrix from}
+\item{layer}{Character. Expression layer to retrieve with \code{get_layer()}.
+Values are used on their existing scale.}
 
-\item{calc_avglog2fc}{calculate avglog2fc like Seurat, prestos logFC is diff
-of means (wrong naming)}
+\item{calc_avglog2fc}{Logical. If \code{TRUE}, add an \code{avg_log2FC} column
+containing the log2 ratio of group and background means.
+See Details for the calculation.}
 
-\item{eps}{pseudo count to avoid div by zero}
+\item{eps}{Positive numeric pseudocount added to both means when
+calculating \code{avg_log2FC}. Used only when \code{calc_avglog2fc = TRUE}.}
 
-\item{features}{features selection to increase speed further}
+\item{features}{Character vector of feature names to test, or \code{NULL}
+to test all eligible features. Only features shared across objects
+with a positive pooled sum in the selected layer are retained.}
 
 \item{na_rm}{Logical. If \code{TRUE}, exclude cells with missing group labels.
-Otherwise, keep them in a separate group labeled \code{"NA"} or a suffixed
-variant if that label is already in use.}
+Otherwise, treat them as a separate group labeled \code{"NA"}, using a
+unique suffixed label if \code{"NA"} is already present in the metadata.}
 
-\item{mc.cores}{multicores for calc_avglog2fc}
+\item{filter_positive_marker}{Logical. If \code{TRUE}, retain only rows with
+\code{pct_in > 30}, \code{padj < 1e-5}, and \code{logFC > 0}. Applied before
+\code{filter_topn}.}
+
+\item{filter_topn}{Non-negative integer or \code{Inf}. For each group, retain
+the union of the top rows ranked separately by \code{auc}, \code{logFC}, and,
+when calculated, \code{avg_log2FC}. Ties are retained, so the number of
+rows per group can exceed \code{filter_topn}. Use \code{Inf} to disable.
+When two values are supplied the larger is used for positive markers and
+the smaller for negative markers.}
+
+\item{mc.cores}{Number of cores passed to \code{\link[parallel:mclapply]{parallel::mclapply()}} for
+calculating \code{avg_log2FC}. Does not control the presto calculation.
+Ignored when \code{calc_avglog2fc = FALSE}.}
 }
 \value{
-data frame with DEG
+A data frame with one row per retained feature-group combination and
+the columns returned by \code{\link[presto:wilcoxauc]{presto::wilcoxauc()}}: \code{feature}, \code{group},
+\code{avgExpr}, \code{logFC}, \code{statistic}, \code{auc}, \code{pval}, \code{padj}, \code{pct_in},
+and \code{pct_out}. The percentage columns are on a 0--100 scale.
+An additional \code{avg_log2FC} column is included when
+\code{calc_avglog2fc = TRUE}.
 }
 \description{
-Column logFC is difference in group means, not logFC. But avg_log2FC
-in Seurat style can be added.
+Compare each group against all remaining cells using the Wilcoxon rank-sum
+test and area under the ROC curve calculated by \code{\link[presto:wilcoxauc]{presto::wilcoxauc()}}.
+Optionally calculate an additional log2 ratio of mean expression and
+filter the results.
+}
+\details{
+The background for each comparison consists of all retained cells
+outside the group.
+
+The \code{logFC} column returned by presto is the mean expression within
+the group minus the mean expression outside the group, calculated
+on the scale of the selected layer.
+
+When \code{calc_avglog2fc = TRUE}, the additional column is calculated as
+\code{log2((mu_in + eps) / (mu_out + eps))}, where \code{mu_in} and \code{mu_out}
+are arithmetic means of the selected layer values within and outside
+the group. Log-transformed values are not back-transformed before
+averaging, so this differs from Seurat's default calculation for
+log-normalized data.
+
+Diagnostic plots of adjusted p-values, AUC values, and numbers of
+markers per group are printed before filtering. A comparison of
+\code{logFC} and \code{avg_log2FC} is included when the latter is calculated.
+If either filter is enabled, diagnostics are printed again after
+filtering.
 }
 \examples{
 \dontrun{
-marker <- scexpr::find_all_marker(so, meta_col = "orig.ident")
+so <- readRDS(system.file(
+  "extdata",
+  "SO_5k_pbmc_v3_RNA_none_1_800_12_small.rds",
+  package = "scexpr"
+))
+
+markers <- scexpr::find_all_marker(
+  obj = so,
+  meta_col = "pca12_rna800_snn_res_0.1"
+)
 }
+}
+\seealso{
+\code{\link[presto:wilcoxauc]{presto::wilcoxauc()}}, \code{\link[parallel:mclapply]{parallel::mclapply()}}
 }

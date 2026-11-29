@@ -12,7 +12,7 @@
 #' @param group A single character string naming a column in
 #'   \code{obj@meta.data}. Expression is averaged within this grouping variable.
 #'   This will typically identify clonotypes, clones, or another collection of
-#'   cells expected to share T-cell lineage.
+#'   cells expected to share T-cell lineage. Use NULL to run without grouping.
 #'
 #' @param min_expression Non-negative numeric scalar giving the minimum average
 #'   expression required for the initial lineage assignment. Groups for which
@@ -129,18 +129,14 @@
 #' classification <- t_cells@misc$cd4_cd8_classification
 #' }
 derive_cd4_cd8_tcell_lineage <- function(obj,
-                                         group,
+                                         group = NULL,
                                          min_expression = 0,
                                          cd4cd8_ratio = 3,
                                          colname = "Tlin",
                                          ncores = 6,
                                          skip_module_scores = T) {
 
-  scexpr:::.ensure_packages(c(
-    "stringdist"
-  ))
-
-  scexpr:::.ensure_package("UCell")
+  scexpr:::.ensure_packages(c("stringdist", "UCell"))
 
   obj <- infer_cd4_cd8_lineage(
     obj = obj,
@@ -149,6 +145,7 @@ derive_cd4_cd8_tcell_lineage <- function(obj,
     cd4cd8_ratio = cd4cd8_ratio,
     colname = colname,
     run_missing_group_single = T)
+
 
   obj <- vote_cd4_cd8_lineage_snn(
     object = obj,

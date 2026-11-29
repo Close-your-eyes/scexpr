@@ -9,7 +9,7 @@ comparison for each group (e.g. cluster or cell type). For a given group
 gsea_s2n_groupwise(
   obj,
   group,
-  eps = 1e-06,
+  eps = 0.000001,
   get_layer_args = list(),
   sd_floor = 0.2,
   min_cells = 3L

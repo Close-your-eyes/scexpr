@@ -15,8 +15,8 @@ SO_prep02(
   downsample_method = c("uniform", "leverage"),
   export_prefix = "",
   reductions = c("umap"),
-  nhvf = 800,
-  npcs = 15,
+  nhvf = 2500,
+  npcs = 30,
   normalization = c("RNA", "SCT", "LogNormalize"),
   scaling = c("scale", "clr_shifted"),
   hvf_determination_before_merge = F,
@@ -54,6 +54,7 @@ SO_prep02(
   use_nn_for_umap = F,
   mc_cores_read = 8,
   mc_cores_cluster = 10,
+  meta_data_join = NULL,
   ...
 )
 }
@@ -256,6 +257,9 @@ normalizing the sample objects.}
 \item{mc_cores_cluster}{Maximum number of workers for neighbor finding and
 clustering. Workers are distributed across dimension sets or, for a
 single set, across clustering resolutions.}
+
+\item{meta_data_join}{data frame with meta data to join to read-in
+SO_unprocessed. suggested join column: orig.ident.}
 
 \item{...}{Reserved for future use and currently ignored.}
 }

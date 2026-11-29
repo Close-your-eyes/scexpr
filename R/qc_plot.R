@@ -324,15 +324,40 @@ qc_plot2 <- function(SO,
   red_name <- c(names(SO@misc$meta_clusterings), names(SO@misc$clusterings))
   clust_name <- unname(c(SO@misc$meta_clusterings, SO@misc$clusterings))
 
-  qc_p1 <- suppressMessages(feature_plot2(SO,
-                                          features = c(gsub("_log$", "", qc_cols), "orig.ident", SO@misc$clusterings),
-                                          reduction = reduction,
-                                          col_legend_d_args = list(
-                                            ncol = 1,
-                                            override.aes = list(size = 4),
-                                            title = "..auto..",
-                                            order = 1),
-                                          get_data_args = list(shuffle = T, order_discr = F, qmax = 99.5)))
+  qc_cols2 <- gsub("_log$", "", qc_cols)
+  if ("nCount_RNA" %in% qc_cols2) {
+    qc_p1.1 <- suppressMessages(feature_plot2(SO,
+                                              features = "nCount_RNA",
+                                              reduction = reduction,
+                                              col_legend_d_args = list(
+                                                ncol = 1,
+                                                override.aes = list(size = 4),
+                                                title = "..auto..",
+                                                order = 1),
+                                              col_steps = "sextiles",
+                                              get_data_args = list(shuffle = T, order_discr = F)))
+    qc_p1.2 <- suppressMessages(feature_plot2(SO,
+                                              features = c(qc_cols2[which(qc_cols2 != "nCount_RNA")], "orig.ident", SO@misc$clusterings),
+                                              reduction = reduction,
+                                              col_legend_d_args = list(
+                                                ncol = 1,
+                                                override.aes = list(size = 4),
+                                                title = "..auto..",
+                                                order = 1),
+                                              get_data_args = list(shuffle = T, order_discr = F, qmax = 99.5),
+                                              combine = F))
+    qc_p1 <- patchwork::wrap_plots(c(list(qc_p1.1), qc_p1.2))
+  } else {
+    qc_p1 <- suppressMessages(feature_plot2(SO,
+                                            features = c(gsub("_log$", "", qc_cols), "orig.ident", SO@misc$clusterings),
+                                            reduction = reduction,
+                                            col_legend_d_args = list(
+                                              ncol = 1,
+                                              override.aes = list(size = 4),
+                                              title = "..auto..",
+                                              order = 1),
+                                            get_data_args = list(shuffle = T, order_discr = F, qmax = 99.5)))
+  }
 
   qc_p2 <- purrr::map2(purrr::set_names(red_name), clust_name,
                        function(red_name, clust_name) {

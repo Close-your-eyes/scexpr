@@ -175,23 +175,19 @@ SO_prep01 <- function(data_dirs,
   scexpr:::.ensure_packages(c(
     "BiocParallel",
     "brathering",
-    "celda",
     "colrr",
     "fcexpr",
     "gt",
     "harmony",
     "patchwork",
     "readr",
-    "scDblFinder",
-    "scuttle",
     "SingleR",
-    "SoupX",
     "uwot",
     "vroom"
   ))
 
 
-  install_pkgs(SoupX, scDblFinder, decontX)
+  # install_pkgs(SoupX, scDblFinder, decontX)
   resolution <- resolution_checks(resolution_meta, resolution_SoupX, resolution, PCs_to_meta_clustering)
   batch_corr <- rlang::arg_match(batch_corr)
   reduction <- rlang::arg_match(reduction)
@@ -211,6 +207,7 @@ SO_prep01 <- function(data_dirs,
   #SoupX_return <- T
   check_inputs2(sample_folders = ffbms)
 
+  mc.cores <- min(mc.cores, length(ffbms))
 
   message("Reading filtered_feature_bc_matrix data.")
   SO <- parallel::mclapply(purrr::set_names(names(ffbms)), function(x) {
@@ -238,7 +235,6 @@ SO_prep01 <- function(data_dirs,
     }
   }
 
-
   SO <- parallel::mclapply(SO, function(x) {
     if (!is.null(feature_rm) || !is.null(feature_aggr)) {
       x <- aggregate_or_remove_features(filt_data = x,
@@ -262,9 +258,16 @@ SO_prep01 <- function(data_dirs,
         x <- add_dbl_score_to_metadata(SO = x,
                                        nhvf = nhvf,
                                        min_UMI_var_feat = min_UMI_var_feat,
-                                       npcs = npcs)
+                                       npcs = npcs,
+                                       clusters = T)
       }, error = function(err){
         print(err)
+        # try without clusters to avoid NA
+        # x <- add_dbl_score_to_metadata(SO = x,
+        #                                nhvf = nhvf,
+        #                                min_UMI_var_feat = min_UMI_var_feat,
+        #                                npcs = npcs,
+        #                                clusters = F)
       })
 
     }
@@ -303,6 +306,24 @@ SO_prep01 <- function(data_dirs,
                   normalization = "LogNormalize",
                   interactive_varfeat_selection = F,
                   interactive_pc_selection = F)
+
+  if ("dbl_score" %in% names(SO@meta.data) && anyNA(SO@meta.data$dbl_score)) {
+    n_na <- sum(is.na(SO@meta.data$dbl_score))
+    message(round(n_na/length(SO@meta.data$dbl_score)*100, 3), " % of dbl scores missing.")
+    q12 <- quantile(SO@meta.data$dbl_score, na.rm = T, probs = c(0.1,0.2))
+    SO@meta.data$dbl_score[which(is.na(SO@meta.data$dbl_score))] <- runif(n = n_na, q12[1], q12[2])
+    SO@meta.data$dbl_class[which(is.na(SO@meta.data$dbl_class))] <- F
+    # rescue missing dbl_score due to error above when sample-wise calculation (e.g. too few cells?!)
+    # missing values not possible for umap below
+    # y <- add_dbl_score_to_metadata(SO = SO,
+    #                                nhvf = nhvf,
+    #                                min_UMI_var_feat = min_UMI_var_feat,
+    #                                npcs = npcs,
+    #                                clusters = F)@meta.data
+    # SO@meta.data <- SO@meta.data |>
+    #   dplyr::mutate(dbl_score = dplyr::coalesce(dbl_score, y$dbl_score)) |>
+    #   dplyr::mutate(dbl_class = dplyr::coalesce(dbl_class, y$dbl_class))
+  }
 
   # only save a useful cluster resolution
   allclust <- SO@misc$clusterings[-length(SO@misc$clusterings)]
@@ -443,9 +464,11 @@ SO_prep01 <- function(data_dirs,
 
 check_dir <- function(data_dirs, SoupX = FALSE) {
   filtered <- c("filtered_feature_bc_matrix",
-                "filtered_gene_bc_matrices")
+                "filtered_gene_bc_matrices",
+                "sample_filtered_feature_bc_matrix")
   raw <- c("raw_feature_bc_matrix",
-           "raw_gene_bc_matrices")
+           "raw_gene_bc_matrices",
+           "raw_filtered_feature_bc_matrix")
 
   find_matrices <- function(path, recursive = FALSE) {
     dirs <- list.dirs(path, recursive = recursive)
@@ -509,17 +532,17 @@ check_dir <- function(data_dirs, SoupX = FALSE) {
 
 
 
-install_pkgs <- function(SoupX, scDblFinder, decontX) {
-  if (scDblFinder) {
-    scexpr:::.ensure_package("scDblFinder")
-  }
-  if (decontX) {
-    scexpr:::.ensure_package("celda")
-  }
-  scexpr:::.ensure_package("scuttle")
-  scexpr:::.ensure_package("presto")
-  scexpr:::.ensure_package("brathering")
-}
+# install_pkgs <- function(SoupX, scDblFinder, decontX) {
+#   if (scDblFinder) {
+#     scexpr:::.ensure_package("scDblFinder")
+#   }
+#   if (decontX) {
+#     scexpr:::.ensure_package("celda")
+#   }
+#   scexpr:::.ensure_package("scuttle")
+#   scexpr:::.ensure_package("presto")
+#   scexpr:::.ensure_package("brathering")
+# }
 
 
 resolution_checks <- function(resolution_meta, resolution_SoupX, resolution, PCs_to_meta_clustering) {
@@ -542,8 +565,13 @@ resolution_checks <- function(resolution_meta, resolution_SoupX, resolution, PCs
   return(resolution)
 }
 
-add_dbl_score_to_metadata <- function(SO, nhvf, min_UMI_var_feat, npcs) {
+add_dbl_score_to_metadata <- function(SO,
+                                      nhvf,
+                                      min_UMI_var_feat,
+                                      npcs,
+                                      clusters = T) {
 
+  scexpr:::.ensure_packages(c("scrapper", "scDblFinder"))
   # different use case as run_scdblfinder. keep separate.
 
   var_feat <- Seurat::VariableFeatures(Seurat::FindVariableFeatures(SO,
@@ -555,7 +583,13 @@ add_dbl_score_to_metadata <- function(SO, nhvf, min_UMI_var_feat, npcs) {
   # filter out cells which have library size of zero to enable scDblFinder without error
   # https://github.com/plger/scDblFinder/issues/55
 
-  factors <- scuttle::librarySizeFactors(get_layer(obj = SO, assay = "RNA", layer = "counts", features = var_feat))
+  factors <- scrapper::centerSizeFactors(Matrix::colSums(get_layer(
+    obj = SO,
+    assay = "RNA",
+    layer = "counts",
+    features = var_feat
+  )))
+
   zero_libsize_cells <- names(which(factors == 0))
   if (length(zero_libsize_cells) > 0) {
     message(length(zero_libsize_cells), " cell(s) found which have zero library size based on hvf. These are removed to allow running scDblFinder. See https://github.com/plger/scDblFinder/issues/55.")
@@ -578,11 +612,11 @@ add_dbl_score_to_metadata <- function(SO, nhvf, min_UMI_var_feat, npcs) {
   scf <- scDblFinder::scDblFinder(sce = get_layer(obj = SO,
                                                   assay = "RNA",
                                                   layer = "counts"),
-                                  clusters = T,
+                                  clusters = clusters,
                                   nfeatures = var_feat,
                                   dims = npcs)
   SO@meta.data$dbl_score <- scf@colData$scDblFinder.score
-  SO@meta.data$dbl_class <- scf@colData$scDblFinder.class
+  SO@meta.data$dbl_class <- as.character(scf@colData$scDblFinder.class)
 
 
   return(SO)
@@ -794,6 +828,7 @@ run_soupx <- function(ffbms,
                       reduction = "umap") {
   # ffmbs and rfbms are paired by name
 
+  scexpr:::.ensure_package("SoupX")
   # use filt_data which may have been reduced 'cells' selection; raw_feature_bc_matrix will provide the whole picture of the soup
   message("SoupX: Reading filtered and raw_feature_bc_matrix data.")
 
@@ -948,7 +983,7 @@ run_soupx <- function(ffbms,
 
 
 run_decontx <- function(SO, resolution, nhvf) {
-  scexpr:::.ensure_package("brathering")
+scexpr:::.ensure_package("celda")
   message("Running decontX.")
   SO <- purrr::map(SO, function(SO) {
     ## multi dirs: split matrix
@@ -1032,9 +1067,19 @@ cluster_on_metadata <- function(SO,
       }
 
       meta2 <- apply(meta2, 2, function(x) scales::rescale(x, to = c(0,1)))
+
+      # anyNA(meta2)
+
       #https://datascience.stackexchange.com/questions/27726/when-to-use-cosine-simlarity-over-euclidean-similarity
       # with cosine metric: relative composition is more important
-      umap_dims <- suppressWarnings(uwot::umap(X = meta2, metric = "cosine"))
+
+      umap_dims <- Seurat::RunUMAP(
+        object = meta2,
+        assay = "RNA",
+        umap.method = "umap-learn",
+        metric = "cosine"
+      )@cell.embeddings
+      # umap_dims <- suppressWarnings(uwot::umap(X = meta2, metric = "cosine"))
       colnames(umap_dims) <- paste0("meta_PC", nn, "_UMAP_", c(1,2))
 
       reductioname <- paste0("umapmetaPC", nn)

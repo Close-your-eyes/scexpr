@@ -186,6 +186,8 @@
 #'   clustering. Workers are distributed across dimension sets or, for a
 #'   single set, across clustering resolutions.
 #' @param ... Reserved for future use and currently ignored.
+#' @param meta_data_join data frame with meta data to join to read-in
+#'   SO_unprocessed. suggested join column: orig.ident.
 #'
 #' @return A processed Seurat object. Depending on the selected workflow, it
 #'   contains normalized assays, variable features, PCA and optional batch-
@@ -256,8 +258,8 @@ SO_prep02 <- function(SO_unprocessed,
                       downsample_method = c("uniform", "leverage"),
                       export_prefix = "",
                       reductions = c("umap"),
-                      nhvf = 800,
-                      npcs = 15,
+                      nhvf = 2500,
+                      npcs = 30,
                       normalization = c("RNA", "SCT", "LogNormalize"),
                       scaling = c("scale", "clr_shifted"),
                       hvf_determination_before_merge = F,
@@ -303,6 +305,7 @@ SO_prep02 <- function(SO_unprocessed,
                       use_nn_for_umap = F,
                       mc_cores_read = 8,
                       mc_cores_cluster = 10,
+                      meta_data_join = NULL,
                       ...) {
 
   # The default dims depend on the final PCA configuration.
@@ -388,6 +391,7 @@ SO_prep02 <- function(SO_unprocessed,
                                                                    downsample = downsample,
                                                                    min_cells = min_cells,
                                                                    downsample_method = downsample_method,
+                                                                   meta_data_join = meta_data_join,
                                                                    mc.cores = mc_cores_read)
 
   if (length(SO_unprocessed) == 1) {batch_corr <- "none"}
@@ -1274,6 +1278,7 @@ make_so_multi_harmony <- function(SO_unprocessed,
       }
     }
 
+
     if (scaling == "scale") {
       SO <- Seurat::ScaleData(
         SO,
@@ -1519,6 +1524,7 @@ check_SO_unprocessed_and_samples <- function(SO_unprocessed,
                                              downsample,
                                              min_cells,
                                              downsample_method,
+                                             meta_data_join,
                                              mc.cores = 8) {
 
   SO_unprocessed <- normalize_SO_unprocessed(SO_unprocessed)
@@ -1546,6 +1552,10 @@ check_SO_unprocessed_and_samples <- function(SO_unprocessed,
       SeuratObject::AddMetaData(x@meta.data) |>
       Seurat::NormalizeData(verbose = F, assay = "RNA")
   }, mc.cores = mc.cores)
+
+  if (!is.null(meta_data_join)) {
+    SO_unprocessed <- purrr::map(SO_unprocessed, ~ join_meta_data(.x, df = meta_data_join, verbose = F))
+  }
 
   if (batch_corr == "harmony" && length(SO_unprocessed) > 1) {
     if (!"group.by.vars" %in% names(RunHarmony_args)) {
@@ -2082,7 +2092,7 @@ chunk_wise_cbind <- function(x, nchunk = 0.2) {
 #' }
 find_neighbor_and_cluster <- function(obj,
                                       red = "pca",
-                                      npcs = 10,
+                                      npcs = list(seq_len(10)),
                                       FindNeighbors_args = list(),
                                       FindClusters_args = list(resolution = seq(0.1,0.4,0.1)),
                                       verbose = TRUE,
@@ -2118,22 +2128,41 @@ find_neighbor_and_cluster <- function(obj,
     Seurat::setThreads(1)
   }
 
-  # if (methods::is(obj, "Seurat")) {
-  #   npcs <- min(npcs, ncol(obj@reductions[[red]]@cell.embeddings))
-  # } else {
-  #   npcs <- min(npcs, ncol(object))
-  # }
-  #
-  # npcs <- 4:npcs
+  if (methods::is(obj, "Seurat")) {
+    if (!red %in% names(obj@reductions)) {
+      stop(sprintf("Reduction '%s' was not found in obj.", red), call. = FALSE)
+    }
+    available_npcs <- ncol(obj@reductions[[red]]@cell.embeddings)
+  } else {
+    available_npcs <- ncol(obj)
+  }
+
+  requested_npcs <- unique(unlist(npcs, use.names = FALSE))
+  missing_npcs <- setdiff(requested_npcs, seq_len(available_npcs))
+
+  if (length(missing_npcs) > 0L) {
+    stop(
+      sprintf(
+        "Requested dimensions are unavailable: %s. %s has %d columns.",
+        paste(missing_npcs, collapse = ", "),
+        if (methods::is(obj, "Seurat")) sprintf("Reduction '%s'", red) else "obj",
+        available_npcs
+      ),
+      call. = FALSE
+    )
+  }
+
+
   worker_budget <- min(mc.cores, parallelly::availableCores(omit = 1L))
   outer_workers <- min(length(npcs), worker_budget) # even with =10 memory pressure was very acceptable at 11600 cells
   inner_workers <- if (length(npcs) == 1L) worker_budget else 1L
 
   cl <- parallel::mclapply(npcs, function(y) {
+
     if (methods::is(obj, "Seurat")) {
-      object <- obj@reductions[[red]]@cell.embeddings[,y]
+      object <- obj@reductions[[red]]@cell.embeddings[,y, drop=F]
     } else {
-      object <- obj[,y]
+      object <- obj[,y, drop=F]
       if (is.null(rownames(object))) {
         message("adding rownames")
         rownames(object) <- seq(1, nrow(object))

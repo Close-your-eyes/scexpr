@@ -1,37 +1,101 @@
-#' Calculate markers with presto
+#' Find markers for each group using presto
 #'
-#'  Column logFC is difference in group means, not logFC. But avg_log2FC
-#'  in Seurat style can be added.
+#' @description
+#' Compare each group against all remaining cells using the Wilcoxon rank-sum
+#' test and area under the ROC curve calculated by [presto::wilcoxauc()].
+#' Optionally calculate an additional log2 ratio of mean expression and
+#' filter the results.
 #'
-#' @param obj seurat object
-#' @param meta_col column name in meta.data
-#' @param assay assay in obj
-#' @param calc_avglog2fc calculate avglog2fc like Seurat, prestos logFC is diff
-#' of means (wrong naming)
-#' @param eps pseudo count to avoid div by zero
-#' @param features features selection to increase speed further
-#' @param layer which layer to pull expression matrix from
-#' @param mc.cores multicores for calc_avglog2fc
+#' @param obj A Seurat object or a list of Seurat objects. When multiple
+#'   objects are supplied, their cells are pooled for marker testing.
+#' @param meta_col Character. Metadata column containing group labels.
+#'   Supply one column name shared across objects, or one name per object.
+#'   If `NULL`, use the active identities of each object.
+#' @param assay Character. Name of the assay to use.
+#' @param layer Character. Expression layer to retrieve with `get_layer()`.
+#'   Values are used on their existing scale.
+#' @param calc_avglog2fc Logical. If `TRUE`, add an `avg_log2FC` column
+#'   containing the log2 ratio of group and background means.
+#'   See Details for the calculation.
+#' @param eps Positive numeric pseudocount added to both means when
+#'   calculating `avg_log2FC`. Used only when `calc_avglog2fc = TRUE`.
+#' @param features Character vector of feature names to test, or `NULL`
+#'   to test all eligible features. Only features shared across objects
+#'   with a positive pooled sum in the selected layer are retained.
 #' @param na_rm Logical. If `TRUE`, exclude cells with missing group labels.
-#' Otherwise, keep them in a separate group labeled `"NA"` or a suffixed
-#' variant if that label is already in use.
+#'   Otherwise, treat them as a separate group labeled `"NA"`, using a
+#'   unique suffixed label if `"NA"` is already present in the metadata.
+#' @param filter_positive_marker Logical. If `TRUE`, retain only rows with
+#'   `pct_in > 30`, `padj < 1e-5`, and `logFC > 0`. Applied before
+#'   `filter_topn`.
+#' @param filter_topn Non-negative integer or `Inf`. For each group, retain
+#'   the union of the top rows ranked separately by `auc`, `logFC`, and,
+#'   when calculated, `avg_log2FC`. Ties are retained, so the number of
+#'   rows per group can exceed `filter_topn`. Use `Inf` to disable.
+#'   When two values are supplied the larger is used for positive markers and
+#'   the smaller for negative markers.
+#' @param mc.cores Number of cores passed to [parallel::mclapply()] for
+#'   calculating `avg_log2FC`. Does not control the presto calculation.
+#'   Ignored when `calc_avglog2fc = FALSE`.
+#' @param padj_lim
 #'
-#' @returns data frame with DEG
+#' @details
+#' The background for each comparison consists of all retained cells
+#' outside the group.
+#'
+#' The `logFC` column returned by presto is the mean expression within
+#' the group minus the mean expression outside the group, calculated
+#' on the scale of the selected layer.
+#'
+#' When `calc_avglog2fc = TRUE`, the additional column is calculated as
+#' `log2((mu_in + eps) / (mu_out + eps))`, where `mu_in` and `mu_out`
+#' are arithmetic means of the selected layer values within and outside
+#' the group. Log-transformed values are not back-transformed before
+#' averaging, so this differs from Seurat's default calculation for
+#' log-normalized data.
+#'
+#' Diagnostic plots of adjusted p-values, AUC values, and numbers of
+#' markers per group are printed before filtering. A comparison of
+#' `logFC` and `avg_log2FC` is included when the latter is calculated.
+#' If either filter is enabled, diagnostics are printed again after
+#' filtering.
+#'
+#' @returns
+#' A data frame with one row per retained feature-group combination and
+#' the columns returned by [presto::wilcoxauc()]: `feature`, `group`,
+#' `avgExpr`, `logFC`, `statistic`, `auc`, `pval`, `padj`, `pct_in`,
+#' and `pct_out`. The percentage columns are on a 0--100 scale.
+#' An additional `avg_log2FC` column is included when
+#' `calc_avglog2fc = TRUE`.
+#'
+#' @seealso [presto::wilcoxauc()], [parallel::mclapply()]
 #' @export
 #'
 #' @examples
 #' \dontrun{
-#' marker <- scexpr::find_all_marker(so, meta_col = "orig.ident")
+#' so <- readRDS(system.file(
+#'   "extdata",
+#'   "SO_5k_pbmc_v3_RNA_none_1_800_12_small.rds",
+#'   package = "scexpr"
+#' ))
+#'
+#' markers <- scexpr::find_all_marker(
+#'   obj = so,
+#'   meta_col = "pca12_rna800_snn_res_0.1"
+#' )
 #' }
 find_all_marker <- function(obj,
                             meta_col = NULL,
                             assay = "RNA",
                             layer = "data",
                             calc_avglog2fc = T,
-                            eps = 1e-6,
+                            eps = 1e-2,
                             features = NULL,
                             na_rm = F,
-                            mc.cores = 1) {
+                            filter_positive_marker = F,
+                            filter_topn = Inf,
+                            padj_lim = 1e-5,
+                            mc.cores = 4) {
 
   scexpr:::.ensure_package("presto")
 
@@ -124,6 +188,8 @@ find_all_marker <- function(obj,
 
   wil_auc_raw <- presto::wilcoxauc(X = X, y = y)
 
+  wil_auc_raw <- dplyr::mutate(wil_auc_raw, pct_diff = pct_in-pct_out)
+
   if (calc_avglog2fc) {
     groups <- as.character(unique(y))
     # logfc calc
@@ -168,5 +234,82 @@ find_all_marker <- function(obj,
                                     by = dplyr::join_by(group, feature))
   }
 
+
+
+
+  p1 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(-log10(padj))) +
+    ggplot2::geom_histogram(bins = 30)
+  p2 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(auc)) +
+    ggplot2::geom_histogram(bins = 30)
+  p3 <- NULL
+  if (calc_avglog2fc) {
+    p3 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(logFC, avg_log2FC)) +
+      ggplot2::geom_point(size = 0.3)
+  }
+  p4 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(group)) +
+    ggplot2::geom_bar()
+  print(patchwork::wrap_plots(p1, p2, p3, p4))
+
+  if (filter_positive_marker) {
+    wil_auc_raw <- dplyr::filter(wil_auc_raw, pct_in>30 & padj<padj_lim & logFC>0)
+  }
+
+  if (any(is.finite(filter_topn))) {
+    # with two values in filter_topn:
+    # bigger number selects positive markers
+    # smaller number selects negative markers
+    wil_auc_raw <- dplyr::distinct(dplyr::bind_rows(
+      dplyr::slice_max(
+        wil_auc_raw, order_by = auc, n = abs(max(filter_topn)), by = group
+      ),
+      dplyr::slice_max(
+        wil_auc_raw, order_by = logFC, n = abs(max(filter_topn)), by = group
+      ),
+      if (calc_avglog2fc) {
+        dplyr::slice_max(
+          wil_auc_raw, order_by = avg_log2FC, n = abs(max(filter_topn)), by = group
+        )
+      },
+      dplyr::slice_min(
+        wil_auc_raw, order_by = auc, n = abs(min(filter_topn)), by = group
+      ),
+      dplyr::slice_min(
+        wil_auc_raw, order_by = logFC, n = abs(min(filter_topn)), by = group
+      ),
+      if (calc_avglog2fc) {
+        dplyr::slice_min(
+          wil_auc_raw, order_by = avg_log2FC, n = abs(min(filter_topn)), by = group
+        )
+      }
+    ))
+
+  }
+
+
+  wil_auc_raw <- dplyr::mutate(wil_auc_raw, padj_group = ggplot2::cut_interval(-log10(padj), n = 6))
+  lvl <- levels(wil_auc_raw$padj_group)
+  wil_auc_raw <- wil_auc_raw |>
+    dplyr::mutate(padj_group = as.character(padj_group)) |>
+    dplyr::mutate(padj_group = ifelse(is.na(padj_group), lvl[length(lvl)], padj_group)) |>
+    dplyr::mutate(padj_group = factor(padj_group, lvl))
+
+  if (any(is.finite(filter_topn)) || filter_positive_marker) {
+    p1 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(-log10(padj))) +
+      ggplot2::geom_histogram(bins = 30)
+    p2 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(auc)) +
+      ggplot2::geom_histogram(bins = 30)
+    p3 <- NULL
+    if (calc_avglog2fc) {
+      p3 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(logFC, avg_log2FC)) +
+        ggplot2::geom_point(size = 0.3)
+    }
+    p4 <- ggplot2::ggplot(wil_auc_raw, ggplot2::aes(group, fill = padj_group)) +
+      ggplot2::geom_bar(position = ggplot2::position_stack(), color = "black") +
+      colrr::scale_fill_custom(colors = colrr::col_pal("RdBu", n = length(lvl)))
+    print(patchwork::wrap_plots(p1, p2, p3, p4))
+
+  }
+
   return(wil_auc_raw)
 }
+
