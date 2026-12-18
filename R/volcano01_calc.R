@@ -224,6 +224,15 @@ volcano01_calc <- function(SO,
 
 
 
+# scexpr sparse DEG patch v1
+.scexpr_deg_group_summary <- function(x, cells) {
+  z <- x[, cells, drop = FALSE]
+  list(
+    mean = 1 + Matrix::rowMeans(expm1(z)),
+    pct = Matrix::rowMeans(z != 0)
+  )
+}
+
 calculate_DEG <- function(SO,
                           ngc,
                           pgc,
@@ -244,8 +253,8 @@ calculate_DEG <- function(SO,
     scexpr:::.ensure_package("MAST")
 
     # Underlying MAST functions used:
-    # Model fitting → MAST::zlm()
-    # Hypothesis testing → MAST::lrTest()
+    # Model fitting: MAST::zlm()
+    # Hypothesis testing: MAST::lrTest()
 
     if (method == "MAST") {
       if (mc.cores != 1) {
@@ -304,9 +313,13 @@ calculate_DEG <- function(SO,
       design = stats::model.matrix(~c(colnames(SO[, c(ngc,pgc)]) %in% pgc))
     )), number = nrow(SO), confint = T)
 
-    SO <- expm1(SO) + 1
-    apm <- Matrix::rowMeans(SO[, pgc])
-    anm <- Matrix::rowMeans(SO[, ngc])
+    # SO <- expm1(SO) + 1
+    # apm <- Matrix::rowMeans(SO[, pgc])
+    # anm <- Matrix::rowMeans(SO[, ngc])
+    negative <- .scexpr_deg_group_summary(SO, ngc)
+    positive <- .scexpr_deg_group_summary(SO, pgc)
+    anm <- negative$mean
+    apm <- positive$mean
 
     df <- data.frame(avg_log2FC = df$logFC,
                      CI.L = df$CI.L,
@@ -315,8 +328,10 @@ calculate_DEG <- function(SO,
                      p_val_adj = as.numeric(formatC(df$adj.P.Val, format = "e", digits = 2)),
                      stats::setNames(list(round(log2(anm[rownames(df)]), 2)), ngn),
                      stats::setNames(list(round(log2(apm[rownames(df)]), 2)), pgn),
-                     stats::setNames(list(round(apply(SO[, ngc]-1, 1, function(x) sum(x != 0))/ncol(SO[, ngc]), 2)[rownames(df)]), paste0("pct.", ngn)),
-                     stats::setNames(list(round(apply(SO[, pgc]-1, 1, function(x) sum(x != 0))/ncol(SO[, pgc]), 2)[rownames(df)]), paste0("pct.", pgn)),
+                     # stats::setNames(list(round(apply(SO[, ngc]-1, 1, function(x) sum(x != 0))/ncol(SO[, ngc]), 2)[rownames(df)]), paste0("pct.", ngn)),
+                     stats::setNames(list(round(negative$pct[rownames(df)], 2)), paste0("pct.", ngn)),
+                     # stats::setNames(list(round(apply(SO[, pgc]-1, 1, function(x) sum(x != 0))/ncol(SO[, pgc]), 2)[rownames(df)]), paste0("pct.", pgn)),
+                     stats::setNames(list(round(positive$pct[rownames(df)], 2)), paste0("pct.", pgn)),
                      #infinite.FC = ifelse(is.infinite(log2(apm) - log2(anm)), 1, 0)[rownames(df)],
                      check.names = F)
 
@@ -325,9 +340,25 @@ calculate_DEG <- function(SO,
   if (method == "custom") {
     SO <- get_layer(obj = SO, layer = layer)
 
-    SO <- expm1(SO) + 1
-    p <- matrixTests::row_wilcoxon_twosample(as.matrix(SO[, ngc]), as.matrix(SO[, pgc]))$pvalue
-    apm <- Matrix::rowMeans(SO[, pgc])
+    # SO <- expm1(SO) + 1
+    # p <- matrixTests::row_wilcoxon_twosample(as.matrix(SO[, ngc]), as.matrix(SO[, pgc]))$pvalue
+    # apm <- Matrix::rowMeans(SO[, pgc])
+    negative <- .scexpr_deg_group_summary(SO, ngc)
+    positive <- .scexpr_deg_group_summary(SO, pgc)
+    anm <- negative$mean
+    apm <- positive$mean
+
+    # Bound dense Wilcoxon inputs to this many genes per block.
+    p <- numeric(nrow(SO))
+    block_size <- 256L
+    for (first in seq.int(1L, nrow(SO), by = block_size)) {
+      rows <- seq.int(first, min(first + block_size - 1L, nrow(SO)))
+      block_negative <- expm1(as.matrix(SO[rows, ngc, drop = FALSE])) + 1
+      block_positive <- expm1(as.matrix(SO[rows, pgc, drop = FALSE])) + 1
+      p[rows] <- matrixTests::row_wilcoxon_twosample(
+        block_negative, block_positive
+      )$pvalue
+    }
 
     if (is.null(n.feat.for.p.adj)) {
       n.feat.for.p.adj <- nrow(SO)
@@ -338,8 +369,10 @@ calculate_DEG <- function(SO,
                      p_val_adj = as.numeric(formatC(stats::p.adjust(p, method = p_adj, n = n.feat.for.p.adj), format = "e", digits = 2)),
                      stats::setNames(list(round(log2(anm), 2)), ngn),
                      stats::setNames(list(round(log2(apm), 2)), pgn),
-                     stats::setNames(list(round(apply(SO[, ngc]-1, 1, function(x) sum(x != 0))/ncol(SO[, ngc]), 2)), paste0("pct.", ngn)),
-                     stats::setNames(list(round(apply(SO[, pgc]-1, 1, function(x) sum(x != 0))/ncol(SO[, pgc]), 2)), paste0("pct.", pgn)),
+                     # stats::setNames(list(round(apply(SO[, ngc]-1, 1, function(x) sum(x != 0))/ncol(SO[, ngc]), 2)), paste0("pct.", ngn)),
+                     stats::setNames(list(round(negative$pct, 2)), paste0("pct.", ngn)),
+                     # stats::setNames(list(round(apply(SO[, pgc]-1, 1, function(x) sum(x != 0))/ncol(SO[, pgc]), 2)), paste0("pct.", pgn)),
+                     stats::setNames(list(round(positive$pct, 2)), paste0("pct.", pgn)),
                      #infinite.FC = ifelse(is.infinite(log2(apm) - log2(anm)), 1, 0),
                      check.names = F)
   }

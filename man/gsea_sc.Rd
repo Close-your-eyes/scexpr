@@ -37,8 +37,9 @@ gene-wise z-scores:
 \deqn{z_{gc} = \frac{x_{gc} - \bar{x}_g}{s_g + 10^{-8}}}
 
 The small constant prevents division by zero for genes with no variation.
-The expression matrix is split into 50 column-wise chunks before parallel
-processing. Warnings produced during enrichment analysis are suppressed.
+At most 50 column-index chunks are constructed. One expression-matrix
+chunk is extracted at a time before parallel processing. Warnings produced
+during enrichment analysis are suppressed.
 }
 \examples{
 \dontrun{

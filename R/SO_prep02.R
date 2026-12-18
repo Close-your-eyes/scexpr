@@ -251,6 +251,7 @@
 SO_prep02 <- function(SO_unprocessed,
                       samples = NULL,
                       cells = NULL,
+                      cells_invert = F,
                       features = NULL,
                       features_invert = F,
                       min_cells = 50,
@@ -345,6 +346,15 @@ SO_prep02 <- function(SO_unprocessed,
   save_ext <- rlang::arg_match(save_ext)
   var_feature_set <- unique(var_feature_set)
 
+  if (!is.null(meta_data_join)) {
+    if (!is.list(meta_data_join)) {
+      stop("meta_data_join has to be a data frame a list of such.")
+    }
+    if (is.data.frame(meta_data_join)) {
+      meta_data_join <- list(meta_data_join)
+    }
+  }
+
   if (is.null(save_path)) {
     message("No save_path provided.")
   } else if (!is.character(save_path) || length(save_path) != 1) {
@@ -388,6 +398,7 @@ SO_prep02 <- function(SO_unprocessed,
                                                                    RunHarmony_args = RunHarmony_args,
                                                                    verbose = verbose,
                                                                    cells = cells,
+                                                                   cells_invert = cells_invert,
                                                                    downsample = downsample,
                                                                    min_cells = min_cells,
                                                                    downsample_method = downsample_method,
@@ -1521,6 +1532,7 @@ check_SO_unprocessed_and_samples <- function(SO_unprocessed,
                                              RunHarmony_args,
                                              verbose,
                                              cells,
+                                             cells_invert,
                                              downsample,
                                              min_cells,
                                              downsample_method,
@@ -1541,6 +1553,7 @@ check_SO_unprocessed_and_samples <- function(SO_unprocessed,
   SO_unprocessed <- subset_SO_unprocessed(
     SO_unprocessed = SO_unprocessed,
     cells = cells,
+    cells_invert = cells_invert,
     downsample = downsample,
     min_cells = min_cells,
     downsample_method = downsample_method)
@@ -1554,7 +1567,9 @@ check_SO_unprocessed_and_samples <- function(SO_unprocessed,
   }, mc.cores = mc.cores)
 
   if (!is.null(meta_data_join)) {
-    SO_unprocessed <- purrr::map(SO_unprocessed, ~ join_meta_data(.x, df = meta_data_join, verbose = F))
+    for (z in meta_data_join) {
+      SO_unprocessed <- purrr::map(SO_unprocessed, ~join_meta_data(.x, df = z, verbose = F))
+    }
   }
 
   if (batch_corr == "harmony" && length(SO_unprocessed) > 1) {
@@ -1792,17 +1807,26 @@ normalize_SO_unprocessed <- function(SO_unprocessed) {
 
 subset_SO_unprocessed <- function(SO_unprocessed,
                                   cells,
+                                  cells_invert = F,
                                   downsample,
                                   min_cells,
                                   downsample_method) {
+
+
   if (!is.null(cells)) {
     SO_unprocessed <- purrr::map(SO_unprocessed, function(x) {
       objcells <- cells2(x)
-      inds <- which(objcells %in% cells)
-      if (length(inds) == 0) {
+
+      if (cells_invert) {
+        cells_select <- setdiff(objcells, cells)
+      } else {
+        cells_select <- cells
+      }
+
+      if (length(which(objcells %in% cells_select)) == 0) {
         return(NULL)
       }
-      return(subset2(x, cells = objcells[which(objcells %in% cells)]))
+      return(subset2(x, cells = objcells[which(objcells %in% cells_select)]))
     })
   }
 
@@ -1824,6 +1848,7 @@ subset_SO_unprocessed <- function(SO_unprocessed,
       message("downsampling leads some samples to drop below min_cells.")
     }
   }
+
 
   if (downsample_method == "uniform") {
     SO_unprocessed <- purrr::map(SO_unprocessed, ~downsample_seurat(obj = .x, downsample = downsample))
@@ -1864,6 +1889,8 @@ subset_SO_unprocessed <- function(SO_unprocessed,
                                     cells = sample(Seurat::Cells(x), size = y, replace = F, prob = z)
                                   ))
   }
+
+  SO_unprocessed <- purrr::discard(SO_unprocessed, is.null)
 
   # remove samples with insufficient number of cells
   rm.nm <- names(SO_unprocessed[which(purrr::map_lgl(SO_unprocessed, ~length(Seurat::Cells(.x)) < min_cells))])

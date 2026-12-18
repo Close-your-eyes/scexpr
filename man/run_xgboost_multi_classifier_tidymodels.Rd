@@ -10,12 +10,14 @@ run_xgboost_multi_classifier_tidymodels(
   preprocess = c("center", "scale", "nzv", "corr"),
   train_iter = 3,
   method_model = c("xgbTree", "rf", "glmnet"),
-  method_train = c("cv", "repeatedcv", "boot", "boot632", "LOOCV", "none"),
+  method_train = c("cv", "groupcv", "repeatedcv", "boot", "boot632", "LOOCV", "none"),
   train_search = c("grid", "random"),
   train_repeat = 1,
   tuneGrid = NULL,
   tuneLength = 3,
   seed = sample.int(.Machine$integer.max, 1),
+  mc.cores = 1,
+  groupcv_group = NULL,
   ...
 )
 }

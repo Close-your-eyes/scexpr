@@ -37,7 +37,8 @@
 #' @param mc.cores Number of cores passed to [parallel::mclapply()] for
 #'   calculating `avg_log2FC`. Does not control the presto calculation.
 #'   Ignored when `calc_avglog2fc = FALSE`.
-#' @param padj_lim
+#' @param padj_lim filter for padj below this limit
+#' @param plot plot stats
 #'
 #' @details
 #' The background for each comparison consists of all retained cells
@@ -83,6 +84,8 @@
 #'   obj = so,
 #'   meta_col = "pca12_rna800_snn_res_0.1"
 #' )
+#' # use split_to_globals to get separate df
+#' split_to_globals(markers, markers$group)
 #' }
 find_all_marker <- function(obj,
                             meta_col = NULL,
@@ -95,7 +98,8 @@ find_all_marker <- function(obj,
                             filter_positive_marker = F,
                             filter_topn = Inf,
                             padj_lim = 1e-5,
-                            mc.cores = 4) {
+                            mc.cores = 4,
+                            plot = T) {
 
   scexpr:::.ensure_package("presto")
 
@@ -190,48 +194,86 @@ find_all_marker <- function(obj,
 
   wil_auc_raw <- dplyr::mutate(wil_auc_raw, pct_diff = pct_in-pct_out)
 
+  # if (calc_avglog2fc) {
+  #   groups <- as.character(unique(y))
+  #   # logfc calc
+  #
+  #   # logfcs <- purrr::map_dfr(purrr::set_names(groups), function(z) {
+  #   #   y <- as.character(y)
+  #   #   z <- as.character(z)
+  #   #   newname <- paste0("not_", z) # not used before?
+  #   #   y[which(y != z)] <- newname
+  #   #   X2 <- brathering::split_mat(X, y, byrow = F)
+  #   #   X2 <- purrr::map(X2, Matrix::rowMeans)
+  #   #   avglog2fc <- log2(X2[[z]])-log2(X2[[newname]])
+  #   #
+  #   #   avglog2fc <- stack(avglog2fc)
+  #   #   names(avglog2fc) <- c("avg_log2FC", "feature")
+  #   #   avglog2fc$feature <- as.character(avglog2fc$feature)
+  #   #
+  #   #   return(avglog2fc)
+  #   # }, .id = "group")
+  #
+  #
+  #   logfcs <- parallel::mclapply(groups, function(g) {
+  #     idx_g <- y == g
+  #     idx_bg <- y != g
+  #
+  #     mu_g <- Matrix::rowMeans(X[, idx_g, drop = FALSE])
+  #     mu_bg <- Matrix::rowMeans(X[, idx_bg, drop = FALSE])
+  #
+  #     avg_log2FC <- log2((mu_g + eps) / (mu_bg + eps))
+  #
+  #     df <- tibble::tibble(
+  #       group = g,
+  #       feature = rownames(X),
+  #       avg_log2FC = unname(avg_log2FC)
+  #     )
+  #
+  #     return(df)
+  #   }, mc.cores = mc.cores)
+  #
+  #   wil_auc_raw <- dplyr::left_join(wil_auc_raw,
+  #                                   dplyr::bind_rows(logfcs),
+  #                                   by = dplyr::join_by(group, feature))
+  # }
+
   if (calc_avglog2fc) {
     groups <- as.character(unique(y))
-    # logfc calc
+    group_id <- match(as.character(y), groups)
 
-    # logfcs <- purrr::map_dfr(purrr::set_names(groups), function(z) {
-    #   y <- as.character(y)
-    #   z <- as.character(z)
-    #   newname <- paste0("not_", z) # not used before?
-    #   y[which(y != z)] <- newname
-    #   X2 <- brathering::split_mat(X, y, byrow = F)
-    #   X2 <- purrr::map(X2, Matrix::rowMeans)
-    #   avglog2fc <- log2(X2[[z]])-log2(X2[[newname]])
-    #
-    #   avglog2fc <- stack(avglog2fc)
-    #   names(avglog2fc) <- c("avg_log2FC", "feature")
-    #   avglog2fc$feature <- as.character(avglog2fc$feature)
-    #
-    #   return(avglog2fc)
-    # }, .id = "group")
+    # Sparse cells × groups matrix: one stored entry per cell.
+    membership <- Matrix::sparseMatrix(
+      i = seq_along(group_id),
+      j = group_id,
+      x = 1,
+      dims = c(ncol(X), length(groups))
+    )
 
+    group_n <- tabulate(group_id, nbins = length(groups))
 
-    logfcs <- parallel::mclapply(groups, function(g) {
-      idx_g <- y == g
-      idx_bg <- y != g
+    # Only the small genes × groups result becomes dense.
+    group_sums <- as.matrix(X %*% membership)
+    total_sums <- rowSums(group_sums)
 
-      mu_g <- Matrix::rowMeans(X[, idx_g, drop = FALSE])
-      mu_bg <- Matrix::rowMeans(X[, idx_bg, drop = FALSE])
+    logfcs <- lapply(seq_along(groups), function(k) {
+      mu_g <- group_sums[, k] / group_n[k]
 
-      avg_log2FC <- log2((mu_g + eps) / (mu_bg + eps))
+      mu_bg <- (total_sums - group_sums[, k]) /
+        (ncol(X) - group_n[k])
 
-      df <- tibble::tibble(
-        group = g,
+      tibble::tibble(
+        group = groups[k],
         feature = rownames(X),
-        avg_log2FC = unname(avg_log2FC)
+        avg_log2FC = unname(log2((mu_g + eps) / (mu_bg + eps)))
       )
+    })
 
-      return(df)
-    }, mc.cores = mc.cores)
-
-    wil_auc_raw <- dplyr::left_join(wil_auc_raw,
-                                    dplyr::bind_rows(logfcs),
-                                    by = dplyr::join_by(group, feature))
+    wil_auc_raw <- dplyr::left_join(
+      wil_auc_raw,
+      dplyr::bind_rows(logfcs),
+      by = dplyr::join_by(group, feature)
+    )
   }
 
 
@@ -313,3 +355,43 @@ find_all_marker <- function(obj,
   return(wil_auc_raw)
 }
 
+
+#' Split an Object into Named Variables
+#'
+#' Splits an object by a grouping vector or list of grouping vectors and
+#' assigns each subset to a variable in the specified environment.
+#' Variable names combine a prefix and group name using a separator.
+#'
+#' @param x An object supported by [base::split()], such as a data frame.
+#' @param by A grouping vector or list of grouping vectors passed to
+#'   [base::split()].
+#' @param prefix A character string used as the variable-name prefix.
+#'   Defaults to the expression supplied as `x`.
+#' @param sep A character string separating the prefix and group name.
+#'   Defaults to `"_"`.
+#' @param envir The environment in which to create variables.
+#'   Defaults to the global environment.
+#'
+#' @return Invisibly returns a named list of the subsets. As a side effect,
+#'   creates variables in `envir`, overwriting any existing bindings with
+#'   matching names.
+#'
+#' @examples
+#' marker <- data.frame(value = 1:4, group = c("A", "A", "B", "B"))
+#'
+#' # Use a separate environment for this example.
+#' env <- new.env()
+#' split_to_globals(marker, marker$group, envir = env)
+#' env$marker_A
+#' env$marker_B
+#'
+#' @export
+split_to_globals <- function(x, by,
+                             prefix = deparse(substitute(x)),
+                             sep = "_",
+                             envir = .GlobalEnv) {
+  parts <- split(x, by)
+  names(parts) <- paste(prefix, names(parts), sep = sep)
+  list2env(parts, envir = envir)
+  invisible(parts)
+}

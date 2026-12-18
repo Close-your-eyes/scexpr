@@ -113,32 +113,70 @@ gsea_s2n_groupwise <- function(obj,
   }
 
   # Helper: row-wise SD using second-moment trick (works for dense & sparse)
-  row_sd <- function(x) {
-    m  <- Matrix::rowMeans(x)
-    m2 <- Matrix::rowMeans(x^2)
-    sqrt(pmax(m2 - m^2, 0))
-  }
+  # row_sd <- function(x) {
+  #   m  <- Matrix::rowMeans(x)
+  #   m2 <- Matrix::rowMeans(x^2)
+  #   sqrt(pmax(m2 - m^2, 0))
+  # }
+  #
+  # # Precompute per-cluster indexes
+  # idx_list <- lapply(K, function(k) which(group == k))
+  # names(idx_list) <- K
+  #
+  # # Allocate result
+  # S2N <- matrix(NA_real_, nrow = nrow(obj), ncol = length(K),
+  #               dimnames = list(rownames(obj), K))
+  #
+  # n_total <- ncol(obj)
+  #
+  # for (k in K) {
+  #   i1 <- idx_list[[k]]
+  #   i2 <- setdiff(seq_len(n_total), i1)
+  #   X1 <- obj[, i1, drop = FALSE]
+  #   X2 <- obj[, i2, drop = FALSE]
+  #   m1 <- Matrix::rowMeans(X1)
+  #   m2 <- Matrix::rowMeans(X2)
+  #   s1 <- pmax(row_sd(X1), sd_floor * ifelse(m1 == 0, 1, abs(m1)))
+  #   s2 <- pmax(row_sd(X2), sd_floor * ifelse(m2 == 0, 1, abs(m2)))
+  #   S2N[, k] <- (m1 - m2) / (s1 + s2 + eps)
+  # }
+  # return(S2N)
 
-  # Precompute per-cluster indexes
-  idx_list <- lapply(K, function(k) which(group == k))
-  names(idx_list) <- K
+  membership <- Matrix::sparseMatrix(
+    i = seq_len(ncol(obj)),
+    j = as.integer(group),
+    x = 1,
+    dims = c(ncol(obj), length(K))
+  )
 
-  # Allocate result
-  S2N <- matrix(NA_real_, nrow = nrow(obj), ncol = length(K),
-                dimnames = list(rownames(obj), K))
+  group_n <- as.numeric(group_sizes)
+  background_n <- ncol(obj) - group_n
 
-  n_total <- ncol(obj)
+  group_sums <- as.matrix(obj %*% membership)
+  group_squares <- as.matrix((obj^2) %*% membership)
 
-  for (k in K) {
-    i1 <- idx_list[[k]]
-    i2 <- setdiff(seq_len(n_total), i1)
-    X1 <- obj[, i1, drop = FALSE]
-    X2 <- obj[, i2, drop = FALSE]
+  total_sums <- rowSums(group_sums)
+  total_squares <- rowSums(group_squares)
 
-    m1 <- Matrix::rowMeans(X1)
-    m2 <- Matrix::rowMeans(X2)
-    s1 <- pmax(row_sd(X1), sd_floor * ifelse(m1 == 0, 1, abs(m1)))
-    s2 <- pmax(row_sd(X2), sd_floor * ifelse(m2 == 0, 1, abs(m2)))
+  S2N <- matrix(
+    NA_real_,
+    nrow = nrow(obj),
+    ncol = length(K),
+    dimnames = list(rownames(obj), K)
+  )
+
+  for (k in seq_along(K)) {
+    m1 <- group_sums[, k] / group_n[k]
+    m2 <- (total_sums - group_sums[, k]) / background_n[k]
+
+    q1 <- group_squares[, k] / group_n[k]
+    q2 <- (total_squares - group_squares[, k]) / background_n[k]
+
+    s1 <- sqrt(pmax(q1 - m1^2, 0))
+    s2 <- sqrt(pmax(q2 - m2^2, 0))
+
+    s1 <- pmax(s1, sd_floor * ifelse(m1 == 0, 1, abs(m1)))
+    s2 <- pmax(s2, sd_floor * ifelse(m2 == 0, 1, abs(m2)))
 
     S2N[, k] <- (m1 - m2) / (s1 + s2 + eps)
   }

@@ -76,7 +76,14 @@ avg_expression <- function(obj,
                                  f = f,
                                  byrow = F)
 
-    obj <- purrr::map(obj, ~fun2(fun(transformer(.x))))
+    obj <-tryCatch(expr = {
+      purrr::map(obj, ~fun2(fun(transformer(.x))))
+    },
+    error = function(err) {
+      # function that cannot handle sparse matrix
+      purrr::map(obj, ~fun2(fun(as.matrix(transformer(.x)))))
+    })
+
     obj <- do.call(cbind, obj)
     return(obj)
   })

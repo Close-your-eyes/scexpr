@@ -166,17 +166,36 @@ check.and.get.cells <- function(SO,
   if (length(all.cells) == 0) {
     stop("No cells left after filtering for feature_cut.")
   }
+
   ## cells excluded due to expression of an unwanted gene
+  # if (!is.null(feature_ex)) {
+  #   exclude.cells <- unlist(lapply(SO, function(x) names(which(Matrix::colSums(do.call(cbind, lapply(SO, function(x) {
+  #
+  #     get_layer(obj = x,
+  #               assay = assay,
+  #               layer = "data",
+  #               features = feature_ex)
+  #
+  #   }))) > 0))))
+  #   all.cells[which(names(all.cells) %in% exclude.cells)] <- 0
+  # }
+
   if (!is.null(feature_ex)) {
-    exclude.cells <- unlist(lapply(SO, function(x) names(which(Matrix::colSums(do.call(cbind, lapply(SO, function(x) {
+    exclude.cells <- unlist(
+      lapply(SO, function(x) {
+        mat <- get_layer(
+          obj = x,
+          assay = assay,
+          layer = "data",
+          features = feature_ex
+        )
 
-      get_layer(obj = x,
-                assay = assay,
-                layer = "data",
-                features = feature_ex)
+        names(which(Matrix::colSums(mat) > 0))
+      }),
+      use.names = FALSE
+    )
 
-    }))) > 0))))
-    all.cells[which(names(all.cells) %in% exclude.cells)] <- 0
+    all.cells[names(all.cells) %in% exclude.cells] <- 0
   }
 
   if (length(all.cells) == 0) {

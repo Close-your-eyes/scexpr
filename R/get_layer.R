@@ -61,7 +61,13 @@ get_layer <- function(obj,
 
   assay_obj <- obj[[assay]]
   if (inherits(assay_obj, "StdAssay")) {
-    x <- get_layer_v5(assay_obj, layer)
+    # x <- get_layer_v5(assay_obj, layer)
+    x <- get_layer_v5_selected(
+      assay_obj,
+      layer,
+      features = if (features_invert) NULL else features,
+      cells = if (cells_invert) NULL else cells
+    )
   } else {
     x <- get_layer_v4(assay_obj, layer)
   }
@@ -143,4 +149,105 @@ get_layer_cells <- function(assay_obj, layer) {
     return(SeuratObject::Cells(assay_obj, layer = layers))
   }
   colnames(get_layer_v4(assay_obj, layer))
+}
+
+
+get_layer_v5_selected <- function(
+    assay_obj, layer, features = NULL, cells = NULL) {
+
+  layers <- resolve_assay_layers(assay_obj, layer)
+  fallback <- function() get_layer_v5(assay_obj, layer)
+
+  if (length(layers) == 1L ||
+      (is.null(features) && is.null(cells))) {
+    return(fallback())
+  }
+
+  layer_features <- SeuratObject::Features(
+    assay_obj, layer = layers, simplify = FALSE
+  )
+  layer_cells <- SeuratObject::Cells(
+    assay_obj, layer = layers, simplify = FALSE
+  )
+
+  # Overlapping cells need the existing Seurat join behavior.
+  if (anyDuplicated(unlist(layer_cells, use.names = FALSE))) {
+    return(fallback())
+  }
+
+  # Preserve the joined assay's default ordering.
+  all_features <- rownames(assay_obj)
+  all_features <- all_features[
+    all_features %in% unlist(layer_features, use.names = FALSE)
+  ]
+
+  all_cells <- colnames(assay_obj)
+  all_cells <- all_cells[
+    all_cells %in% unlist(layer_cells, use.names = FALSE)
+  ]
+
+  features <- if (is.null(features)) {
+    all_features
+  } else {
+    intersect(all_features, features)
+  }
+
+  cells <- if (is.null(cells)) {
+    all_cells
+  } else {
+    intersect(all_cells, cells)
+  }
+
+  # Let get_layer() retain its existing empty-selection behavior.
+  if (!length(features) || !length(cells)) {
+    return(fallback())
+  }
+
+  # Subset each layer before allocating the combined matrix.
+  mats <- lapply(seq_along(layers), function(k) {
+    fs <- intersect(features, layer_features[[k]])
+    cs <- intersect(cells, layer_cells[[k]])
+
+    if (!length(fs) || !length(cs)) return(NULL)
+
+    SeuratObject::LayerData(
+      assay_obj,
+      layer = layers[k],
+      features = fs,
+      cells = cs
+    )
+  })
+  mats <- Filter(Negate(is.null), mats)
+
+  # Restrict this fast path to standard compressed sparse matrices.
+  if (any(!vapply(
+    mats, inherits, logical(1), what = "dgCMatrix"
+  ))) {
+    return(fallback())
+  }
+
+  # Map stored entries into the selected output coordinates.
+  parts <- lapply(mats, function(m) {
+    entries <- summary(m)
+
+    list(
+      i = match(rownames(m), features)[entries$i],
+      j = match(colnames(m), cells)[entries$j],
+      x = entries$x
+    )
+  })
+
+  Matrix::sparseMatrix(
+    i = c(integer(), unlist(
+      lapply(parts, `[[`, "i"), use.names = FALSE
+    )),
+    j = c(integer(), unlist(
+      lapply(parts, `[[`, "j"), use.names = FALSE
+    )),
+    x = c(numeric(), unlist(
+      lapply(parts, `[[`, "x"), use.names = FALSE
+    )),
+    dims = c(length(features), length(cells)),
+    dimnames = list(features, cells)
+  )
 }

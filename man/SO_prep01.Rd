@@ -25,7 +25,7 @@ SO_prep01(
   feature_aggr = NULL,
   ffbms = NULL,
   rfbms = NULL,
-  diet_seurat = F,
+  diet_seurat = T,
   batch_corr = c("harmony", "none"),
   reduction = c("umap", "tsne"),
   sample_prefix_to_cell_id = T,

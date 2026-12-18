@@ -138,7 +138,16 @@ downsample_seurat <- function(obj,
     cells <- rownames(dplyr::slice_sample(meta, n = downsample, by = dplyr::all_of(group)))
   }
 
-  obj <- subset2(obj, cells = cells, features = unique(c(nhvf, features)))
+  obj <- tryCatch(expr = {
+    subset2(obj, cells = cells, features = unique(c(nhvf, features)))
+  },
+  error = function(err) {
+    return(NULL)
+  })
+  if (is.null(obj)) {
+    return(NULL)
+  }
+
 
   if (recreate_RNA_assay) {
     assaymeta <- obj@assays[["RNA"]]@meta.data

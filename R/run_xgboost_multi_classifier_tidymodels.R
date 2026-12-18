@@ -33,6 +33,7 @@
 #' @param seed Random seed for splitting, tuning, and fitting.
 #' @param ... Named arguments passed to the modeling engine. For `"rf"`,
 #'   `ntree` is also accepted as the fixed number of trees.
+#' @param mc.cores
 #'
 #' @returns A list with the fitted workflow (`trainobj`), feature correlations
 #'   and XGBoost feature importance, confusion matrices from yardstick, and
@@ -84,12 +85,14 @@ run_xgboost_multi_classifier_tidymodels <- function(
     preprocess = c("center", "scale", "nzv", "corr"),
     train_iter = 3,
     method_model = c("xgbTree", "rf", "glmnet"),
-    method_train = c("cv", "repeatedcv", "boot", "boot632", "LOOCV", "none"),
+    method_train = c("cv", "groupcv", "repeatedcv", "boot", "boot632", "LOOCV", "none"),
     train_search = c("grid", "random"),
     train_repeat = 1,
     tuneGrid = NULL,
     tuneLength = 3,
     seed = sample.int(.Machine$integer.max, 1),
+    mc.cores = 1,
+    groupcv_group = NULL,
     ...) {
 
 
@@ -114,9 +117,9 @@ run_xgboost_multi_classifier_tidymodels <- function(
   if (anyNA(names(df)) || any(!nzchar(names(df))) || anyDuplicated(names(df))) {
     stop("df must have unique, nonempty column names.", call. = FALSE)
   }
-  if (!all(vapply(df[-1L], is.numeric, logical(1)))) {
-    stop("All columns of df except the first must be numeric.", call. = FALSE)
-  }
+  # if (!all(vapply(df[-1L], is.numeric, logical(1)))) {
+  #   stop("All columns of df except the first must be numeric.", call. = FALSE)
+  # }
   if (anyNA(df[[1L]])) {
     stop("The first column of df must have a class label in every row.", call. = FALSE)
   }
@@ -146,7 +149,22 @@ run_xgboost_multi_classifier_tidymodels <- function(
     outcome_name <- available_names[[length(available_names)]]
     names(df)[[1L]] <- outcome_name
   }
-  data_split <- rsample::initial_split(df, prop = split, strata = dplyr::all_of(outcome_name))
+
+  data_split <- if (!is.null(groupcv_group)) {
+    rsample::group_initial_split(
+      df,
+      group = !!rlang::sym(groupcv_group),
+      prop = split,
+      strata = dplyr::all_of(outcome_name)
+    )
+  } else {
+    rsample::initial_split(
+      df,
+      prop = split,
+      strata = dplyr::all_of(outcome_name)
+    )
+  }
+
   train_index <- as.integer(data_split)
   test_index <- as.integer(data_split, data = "assessment")
   train_data <- rsample::training(data_split)
@@ -160,7 +178,7 @@ run_xgboost_multi_classifier_tidymodels <- function(
     stop("The test split is empty. Decrease split or supply more rows.", call. = FALSE)
   }
 
-  recipe <- .tidymodels_classifier_recipe(train_data, preprocess)
+  recipe <- .tidymodels_classifier_recipe(train_data, preprocess, groupcv_group)
   grid <- .tidymodels_classifier_grid(tuneGrid, method_model)
   if (method_train == "none" && !is.null(grid) && nrow(grid) != 1L) {
     stop("Supply one row in tuneGrid when method_train is 'none'.", call. = FALSE)
@@ -196,6 +214,12 @@ run_xgboost_multi_classifier_tidymodels <- function(
       repeatedcv = rsample::vfold_cv(
         train_data, v = train_iter, repeats = train_repeat, strata = dplyr::all_of(outcome_name)
       ),
+      groupcv = rsample::group_vfold_cv(
+        train_data,
+        v = train_iter,
+        group = !!rlang::sym(groupcv_group)
+        #strata = dplyr::all_of(outcome_name) # optional
+      ),
       boot = ,
       boot632 = rsample::bootstraps(
         train_data, times = train_iter, strata = dplyr::all_of(outcome_name),
@@ -207,12 +231,21 @@ run_xgboost_multi_classifier_tidymodels <- function(
         rsample::manual_rset(loo$splits, loo$id)
       }
     )
+
+    future::plan(future::multisession, workers = mc.cores)
+
     tuning <- tune::tune_grid(
       workflow,
       resamples = resamples,
       grid = grid,
-      metrics = yardstick::metric_set(yardstick::accuracy)
+      metrics = yardstick::metric_set(yardstick::accuracy),
+      control = tune::control_grid(
+        allow_par = TRUE,
+        parallel_over = "resamples")
     )
+
+    future::plan(future::sequential)
+
     best_params <- if (method_train == "boot632") {
       .tidymodels_classifier_best_boot632(tuning, names(grid))
     } else {
@@ -235,7 +268,11 @@ run_xgboost_multi_classifier_tidymodels <- function(
     .tidymodels_classifier_scores(truth[rows], pred_class[rows], pred_prob[rows, , drop = FALSE])
   })
 
-  feat_cor_mat <- stats::cor(as.matrix(predictors))
+  cor_predictors <- predictors[
+    , setdiff(names(predictors), groupcv_group),
+    drop = FALSE]
+  feat_cor_mat <- stats::cor(as.matrix(cor_predictors))
+
   cor_feat <- as.data.frame(as.table(feat_cor_mat), responseName = "value", stringsAsFactors = FALSE)
   names(cor_feat) <- c("rname", "cname", "value")
   keep <- !is.na(cor_feat$value) & cor_feat$rname != cor_feat$cname & cor_feat$value >= 0.9
@@ -269,8 +306,20 @@ run_xgboost_multi_classifier_tidymodels <- function(
   )
 }
 
-.tidymodels_classifier_recipe <- function(data, preprocess) {
-  recipe <- recipes::recipe(data, roles = c("outcome", rep("predictor", ncol(data) - 1L)))
+.tidymodels_classifier_recipe <- function(data, preprocess, groupcv_group) {
+  recipe <- recipes::recipe(
+    data,
+    roles = c("outcome", rep("predictor", ncol(data) - 1L))
+  )
+
+  if (!is.null(groupcv_group)) {
+    recipe <- recipes::update_role(
+      recipe,
+      dplyr::all_of(groupcv_group),
+      new_role = "ID"
+    )
+  }
+
   if (is.function(preprocess)) {
     recipe <- preprocess(recipe)
     if (!inherits(recipe, "recipe")) {

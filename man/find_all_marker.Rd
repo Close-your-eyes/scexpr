@@ -16,7 +16,8 @@ find_all_marker(
   filter_positive_marker = F,
   filter_topn = Inf,
   padj_lim = 0.00001,
-  mc.cores = 4
+  mc.cores = 4,
+  plot = T
 )
 }
 \arguments{
@@ -58,9 +59,13 @@ rows per group can exceed \code{filter_topn}. Use \code{Inf} to disable.
 When two values are supplied the larger is used for positive markers and
 the smaller for negative markers.}
 
+\item{padj_lim}{filter for padj below this limit}
+
 \item{mc.cores}{Number of cores passed to \code{\link[parallel:mclapply]{parallel::mclapply()}} for
 calculating \code{avg_log2FC}. Does not control the presto calculation.
 Ignored when \code{calc_avglog2fc = FALSE}.}
+
+\item{plot}{plot stats}
 }
 \value{
 A data frame with one row per retained feature-group combination and
@@ -109,6 +114,8 @@ markers <- scexpr::find_all_marker(
   obj = so,
   meta_col = "pca12_rna800_snn_res_0.1"
 )
+# use split_to_globals to get separate df
+split_to_globals(markers, markers$group)
 }
 }
 \seealso{

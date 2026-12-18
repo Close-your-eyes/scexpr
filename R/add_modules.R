@@ -104,11 +104,12 @@ add_modules <- function(obj,
   ## first check which modules are informative (stddev > min_sd)
   if (downsample_explore < 1) {
     message(length(chunks), " chunks will be calculated.")
-    obj2 <- downsample_seurat(obj, downsample = downsample_explore)
-    message(length(Seurat::Cells(obj)), " cells downsampled to ", length(Seurat::Cells(obj2)), ".")
+    n1 <- length(Seurat::Cells(obj))
+    n2 <- round(downsample_explore*ncol(obj))
+    message(n1, " cells downsampled to ", n2, ".")
     modules2 <- purrr::map(chunks, function(x) {
       res <- UCell::AddModuleScore_UCell(
-        obj2,
+        downsample_seurat(obj, downsample = downsample_explore),
         features = x,
         BPPARAM = BiocParallel::MulticoreParam(workers=ncores, progressbar = T),
         chunk.size = 1000,
@@ -122,9 +123,9 @@ add_modules <- function(obj,
   }
 
   ## then run relevant on full data
-  chunks2 <- split(modules, ceiling(seq_along(modules) / chunksize))
+  chunks <- split(modules, ceiling(seq_along(modules) / chunksize))
   message("Calculating ", length(modules), " modules on full data.")
-  mods <- purrr::map(chunks2, function(x) {
+  mods <- purrr::map(chunks, function(x) {
     res <- UCell::AddModuleScore_UCell(
       obj,
       features = x,

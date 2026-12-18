@@ -8,6 +8,7 @@ SO_prep02(
   SO_unprocessed,
   samples = NULL,
   cells = NULL,
+  cells_invert = F,
   features = NULL,
   features_invert = F,
   min_cells = 50,
