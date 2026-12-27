@@ -151,6 +151,8 @@
 #' @param cell_hull_plot Logical; draw cell hull polygons. Supported only for a
 #'   single Seurat object.
 #' @param cell_hull_args Arguments passed to the hull polygon layer.
+#' @param grid_bins plot feature expression averaged in bins on a grid;
+#'    shortcut arg to modify get_data_args; consider applying coord_equal
 #'
 #' @return
 #' A `ggplot2` object, a list of `ggplot2` objects, or a `patchwork` object,
@@ -341,7 +343,8 @@ feature_plot2 <- function(
     cell_hull_plot = F,
     cell_hull_args = list(color = "grey30",
                           linewidth = 0.1,
-                          alpha = 1)) {
+                          alpha = 1),
+    grid_bins = NULL) {
 
   scexpr:::.ensure_packages(c("colrr", "brathering", "ggtext", "sp"))
 
@@ -389,6 +392,11 @@ feature_plot2 <- function(
   label_center_fun <- rlang::arg_match(label_center_fun)
 
 
+  if (!is.null(grid_bins)) {
+    get_data_args[["grid_bin_reduction"]] <- T
+    get_data_args[["grid_bin_args"]] <- list(bins = grid_bins)
+  }
+
   data <- Gmisc::fastDoCall(what = get_data, args = c(list(SO = SO,
                                                            feature = features,
                                                            assay = assay,
@@ -403,6 +411,7 @@ feature_plot2 <- function(
                                                            feature_cut_expr = feature_cut_expr,
                                                            feature_ex = feature_ex),
                                                       get_data_args))
+
 
   if (img_plot) {
     if (length(SO)>1) {
@@ -448,7 +457,6 @@ feature_plot2 <- function(
       }
     }
   }
-
 
   plots <- purrr::map2(data,
                        col_pal_d_args_lst,

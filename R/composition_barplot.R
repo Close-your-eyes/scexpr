@@ -81,8 +81,8 @@
 #' \describe{
 #'   \item{plot}{A ggplot object.}
 #'   \item{data}{An ungrouped tibble of segment counts (`n`), category totals
-#'     (`x_total` and `fill_total`), within-category frequencies (`rel_x` and
-#'     `rel_fill`), and columns used for colors and label positioning.}
+#'     (`x_total` and `fill_total`), within-category frequencies (`x_rel` and
+#'     `fill_rel`), and columns used for colors and label positioning.}
 #'   \item{data_total}{A data frame of x-axis category counts, relative totals,
 #'     and total-label positions when either total-label option is enabled;
 #'     otherwise `NULL`.}
@@ -172,8 +172,8 @@ composition_barplot <- function(obj,
     dplyr::count(!!rlang::sym(xvar), !!rlang::sym(fillvar)) |>
     dplyr::left_join(dplyr::count(obj, !!rlang::sym(xvar), name = "x_total"), by = xvar) |>
     dplyr::left_join(dplyr::count(obj, !!rlang::sym(fillvar), name = "fill_total"), by = fillvar) |>
-    dplyr::mutate(rel_x = n/x_total) |>
-    dplyr::mutate(rel_fill = n/fill_total) # rel_fill is not used below
+    dplyr::mutate(x_rel = n/x_total) |>
+    dplyr::mutate(fill_rel = n/fill_total) # fill_rel is not used below
 
   # cl <- compare_labels(obj[[xvar]], obj[[fillvar]])
   #   browser()
@@ -184,8 +184,8 @@ composition_barplot <- function(obj,
                                 dplyr::count(!!rlang::sym(fillvar)) |>
                                 dplyr::mutate(x_total = nrow(obj)) |>
                                 dplyr::mutate(fill_total = nrow(obj)) |>
-                                dplyr::mutate(rel_x = n/x_total) |>
-                                dplyr::mutate(rel_fill = n/fill_total) |>
+                                dplyr::mutate(x_rel = n/x_total) |>
+                                dplyr::mutate(fill_rel = n/fill_total) |>
                                 dplyr::mutate(!!xvar := "___all___")) # show that it is 'special' and make it appear first
   }
 
@@ -243,20 +243,20 @@ composition_barplot <- function(obj,
     dplyr::mutate(sort_helper = ifelse(is.na(!!rlang::sym(fillvar)), 0, 1)) |>
     dplyr::group_by(!!rlang::sym(xvar)) |>
     dplyr::arrange(sort_helper, dplyr::desc(!!rlang::sym(fillvar)), .by_group = T) |>
-    dplyr::mutate(rel_x_cumsum = cumsum(rel_x)) |>
-    dplyr::mutate(rel_x_cumsum_lag = dplyr::lag(rel_x_cumsum, default = 0)) |>
-    dplyr::mutate(label_ypos = rel_x_cumsum_lag + (rel_x_cumsum-rel_x_cumsum_lag)/2) |>
+    dplyr::mutate(x_rel_cumsum = cumsum(x_rel)) |>
+    dplyr::mutate(x_rel_cumsum_lag = dplyr::lag(x_rel_cumsum, default = 0)) |>
+    dplyr::mutate(label_ypos = x_rel_cumsum_lag + (x_rel_cumsum-x_rel_cumsum_lag)/2) |>
     dplyr::mutate(n_cumsum = cumsum(n)) |>
     dplyr::mutate(n_cumsum_lag = dplyr::lag(n_cumsum, default = 0)) |>
     dplyr::mutate(n_label_ypos = n_cumsum_lag + (n_cumsum-n_cumsum_lag)/2) |>
-    dplyr::mutate(rel_x_fctr = rel_x*fctr) |>
-    dplyr::mutate(rel_x_fctr_round = brathering::round2(rel_x_fctr, label_rel_decimals)) |>
-    dplyr::mutate(rel_x_fctr_round = ifelse(
+    dplyr::mutate(x_rel_fctr = x_rel*fctr) |>
+    dplyr::mutate(x_rel_fctr_round = brathering::round2(x_rel_fctr, label_rel_decimals)) |>
+    dplyr::mutate(x_rel_fctr_round = ifelse(
       label_rel_rm_zero,
-      gsub("^0", "", as.character(rel_x_fctr_round)),
-      rel_x_fctr_round
+      gsub("^0", "", as.character(x_rel_fctr_round)),
+      x_rel_fctr_round
     )) |>
-    dplyr::mutate(rel_x_fctr_pct = paste0(brathering::round2(rel_x_fctr, label_rel_decimals), " %")) |>
+    dplyr::mutate(x_rel_fctr_pct = paste0(brathering::round2(x_rel_fctr, label_rel_decimals), " %")) |>
     dplyr::mutate(label_ypos_fctr = label_ypos*fctr) |>
     tibble::as_tibble() |>
     dplyr::ungroup()
@@ -270,7 +270,7 @@ composition_barplot <- function(obj,
   }
 
   if (yvar == "rel") {
-    plot <- ggplot2::ggplot(table, ggplot2::aes(x = !!rlang::sym(xvar), y = rel_x*fctr, fill = !!rlang::sym(fillvar))) +
+    plot <- ggplot2::ggplot(table, ggplot2::aes(x = !!rlang::sym(xvar), y = x_rel*fctr, fill = !!rlang::sym(fillvar))) +
       ggplot2::labs(y = ifelse(label_rel_pct, "frequency [%]", "frequency"))
     breaks <- c(0,0.25,0.5,0.75,1)*fctr
   } else if (yvar == "abs") {
@@ -284,14 +284,14 @@ composition_barplot <- function(obj,
 
   if (plot_rel_labels || plot_abs_labels) {
 
-    table_temp <- dplyr::filter(table, rel_x >= min_label_freq)
+    table_temp <- dplyr::filter(table, x_rel >= min_label_freq)
     if (nrow(table_temp) < nrow(table)) {
       message(nrow(table) - nrow(table_temp), " text labels removed due to min_label_freq.")
     }
     if (label_only_largest) {
-      table_temp <- dplyr::slice_max(table_temp, order_by = rel_x_fctr, by = !!rlang::sym(xvar))
+      table_temp <- dplyr::slice_max(table_temp, order_by = x_rel_fctr, by = !!rlang::sym(xvar))
     }
-    table_temp <- dplyr::arrange(table_temp, !!rlang::sym(fillvar), rel_x_cumsum)
+    table_temp <- dplyr::arrange(table_temp, !!rlang::sym(fillvar), x_rel_cumsum)
 
     if (!missing(label_rel_nudge) || !missing(label_abs_nudge) || !is.null(label_position)) {
       # print to show order of entries in the table which relevant for nudging labels
@@ -312,7 +312,7 @@ composition_barplot <- function(obj,
           # order
           label_position <- label_position[as.character(table_temp[[xvar]])]
           # handle missing values
-          label_position <- purrr::map2_dbl(label_position, table_temp[[y_plot]], ~ if (is.na(.x)) {.y} else {.x})
+          label_position <- purrr::map2_dbl(label_position, table_temp[[y_plot]], function(x,y) if (is.na(x)) {y} else {x})
         } else {
           message("names of label_position cannot be used due to duplicates. will stick to the order provided.")
         }
@@ -327,7 +327,7 @@ composition_barplot <- function(obj,
     if (plot_rel_labels) {
       plot <- plot_label_fun(nudge = label_rel_nudge,
                              size = label_size_rel,
-                             label_var = ifelse(label_rel_pct, "rel_x_fctr_pct", "rel_x_fctr_round"),
+                             label_var = ifelse(label_rel_pct, "x_rel_fctr_pct", "x_rel_fctr_round"),
                              name = "label_rel_nudge",
                              table_temp = table_temp,
                              xvar = xvar,
@@ -391,7 +391,7 @@ plot_label_fun <- function(nudge,
       # order
       nudge <- nudge[as.character(table_temp[[xvar]])]
       # handle missing values
-      nudge <- purrr::map(nudge, ~ if (is.null(.x)) {c(0,0)} else {.x})
+      nudge <- purrr::map(nudge, function(x) if (is.null(x)) {c(0,0)} else {x})
     } else {
       message("names of ", name, " cannot be used due to duplicates. will stick to the order provided.")
       # brathering::recycle only when names of nudge not used
@@ -437,7 +437,7 @@ plot_label_fun <- function(nudge,
 #     plot <-
 #       plot +
 #       ggplot2::geom_text(data = table_temp[j,],
-#                          ggplot2::aes(color = I(label_color), label = rel_x_fctr_pct, x = !!rlang::sym(xvar), y = !!rlang::sym(y_plot)),
+#                          ggplot2::aes(color = I(label_color), label = x_rel_fctr_pct, x = !!rlang::sym(xvar), y = !!rlang::sym(y_plot)),
 #                          nudge_x = label_rel_nudge[[j]][1], nudge_y = label_rel_nudge[[j]][2],
 #                          size = label_size_rel[j])
 #   }

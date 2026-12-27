@@ -56,6 +56,7 @@ SO_prep02(
   mc_cores_read = 8,
   mc_cores_cluster = 10,
   meta_data_join = NULL,
+  rm_scaledata = T,
   ...
 )
 }

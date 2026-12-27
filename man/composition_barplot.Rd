@@ -128,8 +128,8 @@ A named list containing:
 \describe{
 \item{plot}{A ggplot object.}
 \item{data}{An ungrouped tibble of segment counts (\code{n}), category totals
-(\code{x_total} and \code{fill_total}), within-category frequencies (\code{rel_x} and
-\code{rel_fill}), and columns used for colors and label positioning.}
+(\code{x_total} and \code{fill_total}), within-category frequencies (\code{x_rel} and
+\code{fill_rel}), and columns used for colors and label positioning.}
 \item{data_total}{A data frame of x-axis category counts, relative totals,
 and total-label positions when either total-label option is enabled;
 otherwise \code{NULL}.}

@@ -188,6 +188,8 @@
 #' @param ... Reserved for future use and currently ignored.
 #' @param meta_data_join data frame with meta data to join to read-in
 #'   SO_unprocessed. suggested join column: orig.ident.
+#' @param cells_invert
+#' @param rm_scaledata
 #'
 #' @return A processed Seurat object. Depending on the selected workflow, it
 #'   contains normalized assays, variable features, PCA and optional batch-
@@ -307,6 +309,7 @@ SO_prep02 <- function(SO_unprocessed,
                       mc_cores_read = 8,
                       mc_cores_cluster = 10,
                       meta_data_join = NULL,
+                      rm_scaledata = T,
                       ...) {
 
   # The default dims depend on the final PCA configuration.
@@ -657,12 +660,17 @@ SO_prep02 <- function(SO_unprocessed,
   # option to remove counts as they can be recalculated with rev_lognorm
   SO <- sacrifice_count_slot(SO, rm_count = sacrifice_count_slot)
 
-  try(expr = {
-    # quick to calculate
-    # save disk space
-    SO@assays[["RNA"]]@layers[["scale.data"]] <- NULL
-    # SO@assays[["RNA"]]@layers[["scale.data"]] <- matrix(NA)
-  }, silent = T)
+  if (rm_scaledata) {
+
+    try(expr = {
+      # quick to calculate
+      # save disk space
+      SO@assays[["RNA"]]@layers[["scale.data"]] <- NULL
+      # SO@assays[["RNA"]]@layers[["scale.data"]] <- matrix(NA)
+    }, silent = T)
+
+  }
+
 
 
 
@@ -1288,7 +1296,6 @@ make_so_multi_harmony <- function(SO_unprocessed,
                                          FindVariableFeatures_args = FindVariableFeatures_args)
       }
     }
-
 
     if (scaling == "scale") {
       SO <- Seurat::ScaleData(

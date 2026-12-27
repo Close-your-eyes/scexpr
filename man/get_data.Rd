@@ -32,7 +32,9 @@ get_data(
   feature_cut = NULL,
   feature_cut_expr = 0,
   feature_ex = NULL,
-  try_df = F
+  try_df = F,
+  grid_bin_reduction = F,
+  grid_bin_args = list()
 )
 }
 \arguments{
@@ -67,9 +69,11 @@ cells.}
 \item{meta_col}{Optional character vector of additional \code{meta.data} columns
 to append to every result.}
 
-\item{qmin, qmax}{Lower and upper quantiles used to winsorize numeric feature
-values. Supply proportions between 0 and 1. If \code{qmax > 1}, both values are
-interpreted as percentages and divided by 100.}
+\item{qmin}{mutate all feature values below qmin to qmin to dampen extreme
+values}
+
+\item{qmax}{mutate all feature values above qmax to qmax to dampen extreme
+values}
 
 \item{order}{Logical; if \code{TRUE}, order rows by feature value before
 returning them.}
@@ -126,6 +130,11 @@ are flagged by \code{check.and.get.cells()} for downstream plotting.}
 \item{try_df}{Logical; if \code{FALSE} (the default), return one data frame per
 requested feature. If \code{TRUE}, attempt to join those frames into a single
 wide data frame.}
+
+\item{grid_bin_reduction}{create 2D bins of reduction and average feature
+expression within bins}
+
+\item{grid_bin_args}{args to brathering::grid_bin_2d}
 }
 \value{
 If \code{try_df = FALSE}, a named list with one data frame per retained

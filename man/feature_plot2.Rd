@@ -104,7 +104,8 @@ feature_plot2(
   img_subset_fct = 4,
   img_col_conv_fun = colrr::hex_to_grey,
   cell_hull_plot = F,
-  cell_hull_args = list(color = "grey30", linewidth = 0.1, alpha = 1)
+  cell_hull_args = list(color = "grey30", linewidth = 0.1, alpha = 1),
+  grid_bins = NULL
 )
 }
 \arguments{
@@ -327,6 +328,9 @@ Supported only for a single Seurat object.}
 single Seurat object.}
 
 \item{cell_hull_args}{Arguments passed to the hull polygon layer.}
+
+\item{grid_bins}{plot feature expression averaged in bins on a grid;
+shortcut arg to modify get_data_args}
 }
 \value{
 A \code{ggplot2} object, a list of \code{ggplot2} objects, or a \code{patchwork} object,

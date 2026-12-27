@@ -42,9 +42,6 @@
 #'   cells.
 #' @param meta_col Optional character vector of additional `meta.data` columns
 #'   to append to every result.
-#' @param qmin,qmax Lower and upper quantiles used to winsorize numeric feature
-#'   values. Supply proportions between 0 and 1. If `qmax > 1`, both values are
-#'   interpreted as percentages and divided by 100.
 #' @param order Logical; if `TRUE`, order rows by feature value before
 #'   returning them.
 #' @param order_rev Logical; reverse the selected numeric ordering.
@@ -83,6 +80,13 @@
 #' @param try_df Logical; if `FALSE` (the default), return one data frame per
 #'   requested feature. If `TRUE`, attempt to join those frames into a single
 #'   wide data frame.
+#' @param qmin mutate all feature values below qmin to qmin to dampen extreme
+#'  values
+#' @param qmax mutate all feature values above qmax to qmax to dampen extreme
+#'  values
+#' @param grid_bin_reduction create 2D bins of reduction and average feature
+#'   expression within bins
+#' @param grid_bin_args args to brathering::grid_bin_2d
 #'
 #' @return If `try_df = FALSE`, a named list with one data frame per retained
 #'   feature. In each data frame, the requested values are stored in `feature`,
@@ -141,7 +145,9 @@ get_data <- function(SO,
                      feature_cut = NULL,
                      feature_cut_expr = 0,
                      feature_ex = NULL,
-                     try_df = F) {
+                     try_df = F,
+                     grid_bin_reduction = F,
+                     grid_bin_args = list()) {
 
   scexpr:::.ensure_packages(c("stringdist", "brathering"))
 
@@ -167,6 +173,7 @@ get_data <- function(SO,
   contour_feature <- scexpr:::check.features(SO = SO, features = contour_feature, rownames = F)
   split_feature <- scexpr:::check.features(SO = SO, features = split_feature, rownames = F)
   shape_feature <- scexpr:::check.features(SO = SO, features = shape_feature, rownames = F)
+
 
   c(reduction, SO) %<-% check.reduction(SO = SO, reduction = reduction)
   assay <- match.arg(assay, names(SO[[1]]@assays))
@@ -428,6 +435,8 @@ get_data <- function(SO,
     attr(data[[i]], "feature_ex") <- feature_ex
     attr(data[[i]], "feature_cut_expr") <- feature_cut_expr
     attr(data[[i]], "feature_cut") <- feature_cut
+
+    rownames(data[[i]]) <- data[[i]][["id"]]
   }
 
   if (try_df) {
@@ -436,6 +445,40 @@ get_data <- function(SO,
     }
     suppressMessages(data <- purrr::reduce(data, dplyr::left_join))
   }
+
+  if (grid_bin_reduction) {
+
+    if (any(data[[1]]$cells == 0)) {
+      stop("grid_bin_reduction with any cells deselected not possible.")
+    }
+
+    data <- purrr::map(data, function(x) {
+      y <- x |>
+        dplyr::group_by(split_feature, SO.split) |>
+        dplyr::group_split()
+
+      y <- purrr::map_dfr(y, function(z) {
+        do.call(what = brathering::grid_bin_2d,
+                args = c(list(x = z[,c(attributes(x)$dim1,
+                                       attributes(x)$dim2,
+                                       "feature")]),
+                         grid_bin_args)) |>
+          dplyr::select(-dplyr::all_of("n")) |>
+          dplyr::mutate(split_feature = unique(z$split_feature),
+                        SO.split = unique(z$SO.split),
+                        id = dplyr::row_number(),
+                        cells = 1)
+      })
+      y <- y[,names(x)]
+      for (i in names(attributes(x)[-c(1:3)])) {
+        attr(y, i) <- attributes(x)[[i]]
+      }
+      return(y)
+    })
+
+  }
+
+
 
   # data <- dplyr::bind_rows(data)
   #
