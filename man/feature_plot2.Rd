@@ -330,7 +330,7 @@ single Seurat object.}
 \item{cell_hull_args}{Arguments passed to the hull polygon layer.}
 
 \item{grid_bins}{plot feature expression averaged in bins on a grid;
-shortcut arg to modify get_data_args}
+shortcut arg to modify get_data_args; consider applying coord_equal}
 }
 \value{
 A \code{ggplot2} object, a list of \code{ggplot2} objects, or a \code{patchwork} object,
